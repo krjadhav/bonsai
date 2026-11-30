@@ -25,6 +25,11 @@ const MAX_PENDING = 1000;
 // and mark the token stale. The tombstone also prevents hydrateFromBackend
 // from resurrecting the record before the backend has caught up.
 const PENDING_DELETES_KEY = "bonsaiPendingDeletes";
+// Authoritative yes/no counts from Firestore, refreshed on hydrate and on
+// demand via bonsai:getTotals. Needed because the local captures array is
+// capped at MAX_LOCAL=500 and loses older decisions, which otherwise skews
+// the teaching-progress bar when users have thousands of ratings.
+const TOTALS_KEY = "bonsaiTotals";
 const MAX_PENDING_DELETES = 1000;
 // Google access tokens expire at 3600s. Schedule the silent prompt=none
 // reauth at 55 minutes so a fresh token is in hand before any POST / GET
@@ -649,7 +654,29 @@ async function hydrateFromBackend() {
     return bt.localeCompare(at);
   });
   await chrome.storage.local.set({ [STORAGE_KEY]: merged });
-  return { ok: true, pulled: items.length, total: merged.length };
+  // Count yes/no across the full backend set (items), not the local merge —
+  // merged can still be short if tombstones removed decisions the user intends
+  // to forget. Totals reflect what's actually persisted in Firestore.
+  let yes = 0;
+  let no = 0;
+  for (const it of items) {
+    if (it.decision === "yes") yes++;
+    else if (it.decision === "no") no++;
+  }
+  await chrome.storage.local.set({
+    [TOTALS_KEY]: { yes, no, at: new Date().toISOString(), source: "backend" },
+  });
+  return { ok: true, pulled: items.length, total: merged.length, yes, no };
+}
+
+// Lightweight read: return the last-cached totals. Callers refresh via
+// bonsai:hydrate when they need current data (signed in). Keeps the
+// teaching-progress UI responsive without a round-trip on every paint.
+async function getTotals() {
+  const { [TOTALS_KEY]: raw } = await chrome.storage.local.get(TOTALS_KEY);
+  const t = /** @type {{yes:number,no:number,at:string,source:string}|undefined} */ (raw);
+  if (t && typeof t.yes === "number" && typeof t.no === "number") return t;
+  return null;
 }
 
 async function syncAll() {
@@ -827,6 +854,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           break;
         case "bonsai:hydrate":
           sendResponse(await hydrateFromBackend());
+          break;
+        case "bonsai:getTotals":
+          sendResponse(await getTotals());
           break;
         case "bonsai:drainPending":
           sendResponse(await drainPending());

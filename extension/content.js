@@ -1265,6 +1265,11 @@
       return;
     }
     openTiersPopover();
+    // Kick off a backend refresh in the background. When it completes the
+    // cached totals update and the next refreshProgress tick will repaint.
+    refreshBackendTotalsNow().then(() => {
+      refreshProgress();
+    });
   }
 
   function openTiersPopover() {
@@ -1365,14 +1370,49 @@
     if (ev.key === "Escape") closeTiersPopover();
   }
 
-  /** @param {BonsaiCapture[]} captures */
-  function paintProgress(captures) {
+  // Pull authoritative totals from Firestore via background. Local captures
+  // are capped at MAX_LOCAL (500), so older decisions disappear and skew the
+  // teaching bar. Background caches the last hydrated counts under
+  // bonsaiTotals and refreshes when "bonsai:hydrate" runs.
+  /** @returns {Promise<{yes:number,no:number}|null>} */
+  async function fetchBackendTotals() {
+    if (!isExtAlive()) return null;
+    try {
+      const t = await chrome.runtime.sendMessage({ type: "bonsai:getTotals" });
+      if (t && typeof t.yes === "number" && typeof t.no === "number") {
+        return { yes: t.yes, no: t.no };
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  async function refreshBackendTotalsNow() {
+    if (!isExtAlive()) return;
+    try {
+      await chrome.runtime.sendMessage({ type: "bonsai:hydrate" });
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
+   * @param {BonsaiCapture[]} captures
+   * @param {{yes:number,no:number}} [override]
+   */
+  function paintProgress(captures, override) {
     if (!progressEl) return;
     let yes = 0;
     let no = 0;
-    for (const c of captures) {
-      if (c.decision === "yes") yes++;
-      else if (c.decision === "no") no++;
+    if (override && typeof override.yes === "number" && typeof override.no === "number") {
+      yes = override.yes;
+      no = override.no;
+    } else {
+      for (const c of captures) {
+        if (c.decision === "yes") yes++;
+        else if (c.decision === "no") no++;
+      }
     }
     const yesTier = tierFor(yes);
     const noTier = tierFor(no);
@@ -1427,7 +1467,10 @@
     try {
       const { [STORAGE_KEY]: raw } = await chrome.storage.local.get(STORAGE_KEY);
       const captures = /** @type {BonsaiCapture[]} */ (raw || []);
-      paintProgress(captures);
+      // Prefer the cached backend totals when present — local storage is
+      // capped at MAX_LOCAL and underreports after heavy use.
+      const totals = await fetchBackendTotals();
+      paintProgress(captures, totals || undefined);
     } catch (e) {
       if (!isExtAlive()) teardownOnInvalidation();
       else console.warn("bonsai refreshProgress failed", e);
@@ -1487,10 +1530,13 @@
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
       if (changes[STORAGE_KEY]) {
-        const next = /** @type {BonsaiCapture[] | undefined} */ (
-          changes[STORAGE_KEY].newValue
-        );
-        paintProgress(next || []);
+        // Deferred through refreshProgress so it also pulls the cached
+        // backend totals instead of only counting the (truncated) local set.
+        refreshProgress();
+      }
+      // Backend totals were refreshed (hydrate completed) — repaint.
+      if (changes["bonsaiTotals"]) {
+        refreshProgress();
       }
       // Filter prefs or sign-in state changed — re-evaluate every tracked
       // article. Prefs flip from the popup should take effect without a
