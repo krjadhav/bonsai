@@ -449,6 +449,43 @@
   font-variant-numeric: tabular-nums;
   font-size: 11px;
 }
+.bonsai-tiers__row.is-current-yes,
+.bonsai-tiers__row.is-current-no {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 6px;
+  padding-left: 6px;
+  padding-right: 6px;
+  margin-left: -6px;
+  margin-right: -6px;
+}
+.bonsai-tiers__row.is-current-yes .bonsai-tiers__name,
+.bonsai-tiers__row.is-current-no .bonsai-tiers__name {
+  color: #e9f3eb;
+  font-weight: 600;
+}
+.bonsai-tiers__here-wrap {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.bonsai-tiers__here {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  color: #ffffff;
+}
+.bonsai-tiers__here svg {
+  width: 11px;
+  height: 11px;
+}
+.bonsai-tiers__here--yes { background: #3f8f5a; }
+.bonsai-tiers__here--no { background: #c76c57; }
+.bonsai-tiers__here--no svg { transform: scaleY(-1); }
 .bonsai-tiers__totals {
   margin-top: 10px;
   padding-top: 10px;

@@ -1274,14 +1274,29 @@
     pop.className = "bonsai-tiers";
     pop.setAttribute("role", "dialog");
     pop.setAttribute("aria-label", "Bonsai leagues");
+    const yesIdx = Math.min(Math.floor(lastYesTotal / PROGRESS_TARGET), MAX_TIER_INDEX);
+    const noIdx = Math.min(Math.floor(lastNoTotal / PROGRESS_TARGET), MAX_TIER_INDEX);
+    const thumbUp = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73V10z"/></svg>`;
     const rows = TIERS.map((name, i) => {
       const lo = i * PROGRESS_TARGET;
       const hi = i === MAX_TIER_INDEX ? "∞" : String((i + 1) * PROGRESS_TARGET);
       const color = TIER_COLORS[name] || "#9ab2a1";
+      const isYes = i === yesIdx;
+      const isNo = i === noIdx;
+      const classes = ["bonsai-tiers__row"];
+      if (isYes) classes.push("is-current-yes");
+      if (isNo) classes.push("is-current-no");
+      let marker = "";
+      if (isYes || isNo) {
+        const chips = [];
+        if (isYes) chips.push(`<span class="bonsai-tiers__here bonsai-tiers__here--yes" title="You are here (More like this)">${thumbUp}</span>`);
+        if (isNo) chips.push(`<span class="bonsai-tiers__here bonsai-tiers__here--no" title="You are here (Less like this)">${thumbUp}</span>`);
+        marker = `<span class="bonsai-tiers__here-wrap">${chips.join("")}</span>`;
+      }
       return `
-        <li class="bonsai-tiers__row" data-tier-index="${i}">
+        <li class="${classes.join(" ")}" data-tier-index="${i}">
           <span class="bonsai-tiers__dot" style="background:${color}"></span>
-          <span class="bonsai-tiers__name">${name}</span>
+          <span class="bonsai-tiers__name">${name}${marker}</span>
           <span class="bonsai-tiers__range">${lo}–${hi}</span>
         </li>`;
     }).reverse().join("");
@@ -1392,6 +1407,15 @@
       if (noTotalEl) noTotalEl.textContent = String(no);
       const sumRow = tiersPopoverEl.querySelector(".bonsai-tiers__totals-row--sum .bonsai-tiers__totals-count");
       if (sumRow) sumRow.textContent = String(yes + no);
+      // Current-tier crossed a boundary — rerender rows so highlight follows.
+      const yesIdxNow = Math.min(Math.floor(yes / PROGRESS_TARGET), MAX_TIER_INDEX);
+      const noIdxNow = Math.min(Math.floor(no / PROGRESS_TARGET), MAX_TIER_INDEX);
+      const stale = tiersPopoverEl.querySelector(`.bonsai-tiers__row.is-current-yes[data-tier-index="${yesIdxNow}"]`);
+      const staleNo = tiersPopoverEl.querySelector(`.bonsai-tiers__row.is-current-no[data-tier-index="${noIdxNow}"]`);
+      if (!stale || !staleNo) {
+        closeTiersPopover();
+        openTiersPopover();
+      }
     }
   }
 
