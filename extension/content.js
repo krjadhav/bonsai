@@ -36,6 +36,17 @@
     "Diamond",
   ]);
   const MAX_TIER_INDEX = TIERS.length - 1;
+  const TIER_COLORS = /** @type {Record<string, string>} */ ({
+    Iron: "#6b7280",
+    Bronze: "#a97449",
+    Silver: "#cbd5db",
+    Gold: "#f1b740",
+    Platinum: "#c7d0d8",
+    Sapphire: "#2f6bd8",
+    Ruby: "#d9253d",
+    Emerald: "#2fa36b",
+    Diamond: "#e8f1ff",
+  });
 
   /**
    * @param {number} count
@@ -1200,7 +1211,13 @@
     el.id = "bonsai-progress";
     el.className = "bonsai-progress";
     el.innerHTML = `
-      <div class="bonsai-progress__title">Teaching Bonsai</div>
+      <div class="bonsai-progress__header">
+        <div class="bonsai-progress__title">Teaching Bonsai</div>
+        <button type="button" class="bonsai-progress__info" id="bonsai-progress-info"
+          aria-label="About leagues" title="About leagues" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        </button>
+      </div>
       <div class="bonsai-progress__row" data-kind="yes">
         <span class="bonsai-progress__label">
           <svg class="bonsai-ico" viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73V10z"/></svg>
@@ -1225,6 +1242,112 @@
     `;
     document.body.appendChild(el);
     progressEl = el;
+
+    const infoBtn = document.getElementById("bonsai-progress-info");
+    if (infoBtn) {
+      infoBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        toggleTiersPopover();
+      });
+    }
+  }
+
+  /** @type {HTMLElement | null} */
+  let tiersPopoverEl = null;
+  /** @type {number} */
+  let lastYesTotal = 0;
+  /** @type {number} */
+  let lastNoTotal = 0;
+
+  function toggleTiersPopover() {
+    if (tiersPopoverEl) {
+      closeTiersPopover();
+      return;
+    }
+    openTiersPopover();
+  }
+
+  function openTiersPopover() {
+    if (!progressEl || tiersPopoverEl) return;
+    const pop = document.createElement("div");
+    pop.id = "bonsai-tiers-popover";
+    pop.className = "bonsai-tiers";
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "Bonsai leagues");
+    const rows = TIERS.map((name, i) => {
+      const lo = i * PROGRESS_TARGET;
+      const hi = i === MAX_TIER_INDEX ? "∞" : String((i + 1) * PROGRESS_TARGET);
+      const color = TIER_COLORS[name] || "#9ab2a1";
+      return `
+        <li class="bonsai-tiers__row" data-tier-index="${i}">
+          <span class="bonsai-tiers__dot" style="background:${color}"></span>
+          <span class="bonsai-tiers__name">${name}</span>
+          <span class="bonsai-tiers__range">${lo}–${hi}</span>
+        </li>`;
+    }).reverse().join("");
+    pop.innerHTML = `
+      <div class="bonsai-tiers__head">
+        <div class="bonsai-tiers__title">Leagues</div>
+        <button type="button" class="bonsai-tiers__close" id="bonsai-tiers-close" aria-label="Close">×</button>
+      </div>
+      <p class="bonsai-tiers__lead">Each league is ${PROGRESS_TARGET} ratings. More ratings = better teaching signal for Bonsai.</p>
+      <ul class="bonsai-tiers__list">${rows}</ul>
+      <div class="bonsai-tiers__totals">
+        <div class="bonsai-tiers__totals-row">
+          <span class="bonsai-tiers__totals-label bonsai-tiers__totals-label--yes">
+            <svg class="bonsai-tiers__totals-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73V10z"/></svg>
+            More like this
+          </span>
+          <span class="bonsai-tiers__totals-count" id="bonsai-tiers-yes-total">${lastYesTotal}</span>
+        </div>
+        <div class="bonsai-tiers__totals-row">
+          <span class="bonsai-tiers__totals-label bonsai-tiers__totals-label--no">
+            <svg class="bonsai-tiers__totals-ico bonsai-tiers__totals-ico--flip" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73V10z"/></svg>
+            Less like this
+          </span>
+          <span class="bonsai-tiers__totals-count" id="bonsai-tiers-no-total">${lastNoTotal}</span>
+        </div>
+        <div class="bonsai-tiers__totals-row bonsai-tiers__totals-row--sum">
+          <span class="bonsai-tiers__totals-label">Total shared</span>
+          <span class="bonsai-tiers__totals-count">${lastYesTotal + lastNoTotal}</span>
+        </div>
+      </div>
+    `;
+    progressEl.appendChild(pop);
+    tiersPopoverEl = pop;
+    const infoBtn = document.getElementById("bonsai-progress-info");
+    if (infoBtn) infoBtn.setAttribute("aria-expanded", "true");
+    const closeBtn = document.getElementById("bonsai-tiers-close");
+    if (closeBtn) closeBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      closeTiersPopover();
+    });
+    document.addEventListener("click", onDocClickForTiers, true);
+    document.addEventListener("keydown", onKeyForTiers, true);
+  }
+
+  function closeTiersPopover() {
+    if (tiersPopoverEl && tiersPopoverEl.parentNode) {
+      tiersPopoverEl.parentNode.removeChild(tiersPopoverEl);
+    }
+    tiersPopoverEl = null;
+    const infoBtn = document.getElementById("bonsai-progress-info");
+    if (infoBtn) infoBtn.setAttribute("aria-expanded", "false");
+    document.removeEventListener("click", onDocClickForTiers, true);
+    document.removeEventListener("keydown", onKeyForTiers, true);
+  }
+
+  /** @param {MouseEvent} ev */
+  function onDocClickForTiers(ev) {
+    if (!tiersPopoverEl) return;
+    const target = /** @type {Node | null} */ (ev.target);
+    if (target && tiersPopoverEl.contains(target)) return;
+    closeTiersPopover();
+  }
+
+  /** @param {KeyboardEvent} ev */
+  function onKeyForTiers(ev) {
+    if (ev.key === "Escape") closeTiersPopover();
   }
 
   /** @param {BonsaiCapture[]} captures */
@@ -1259,6 +1382,17 @@
     const complete = yes >= cap && no >= cap;
     progressEl.classList.toggle("is-complete", complete);
     if (done) done.hidden = !complete;
+
+    lastYesTotal = yes;
+    lastNoTotal = no;
+    if (tiersPopoverEl) {
+      const yesTotalEl = document.getElementById("bonsai-tiers-yes-total");
+      const noTotalEl = document.getElementById("bonsai-tiers-no-total");
+      if (yesTotalEl) yesTotalEl.textContent = String(yes);
+      if (noTotalEl) noTotalEl.textContent = String(no);
+      const sumRow = tiersPopoverEl.querySelector(".bonsai-tiers__totals-row--sum .bonsai-tiers__totals-count");
+      if (sumRow) sumRow.textContent = String(yes + no);
+    }
   }
 
   async function refreshProgress() {
