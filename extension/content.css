@@ -549,7 +549,15 @@
   color: #8a9aa1;
   border-color: rgba(138, 154, 161, 0.3);
   background: rgba(138, 154, 161, 0.08);
-  padding: 1px 4px;
+  padding: 1px 8px 1px 6px;
+  gap: 6px;
+  margin-left: 10px;
+}
+.bonsai-ai-tag__label {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.1px;
 }
 .bonsai-ai-tag--ai {
   color: #e8745a;

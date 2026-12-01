@@ -822,9 +822,13 @@
     if (!t.aiTag) {
       const tag = createAiTag();
       tag.className = "bonsai-ai-tag bonsai-ai-tag--loading";
-      tag.setAttribute("aria-label", "Bonsai: classifying");
-      tag.title = "Bonsai: classifying";
+      tag.setAttribute("aria-label", "Detecting AI content");
+      tag.title = "Detecting AI content";
       tag.appendChild(createSpinner());
+      const label = document.createElement("span");
+      label.className = "bonsai-ai-tag__label";
+      label.textContent = "Detecting AI content…";
+      tag.appendChild(label);
       mountAiTag(userEl, tag);
       t.aiTag = tag;
     }
