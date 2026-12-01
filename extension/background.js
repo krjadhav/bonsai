@@ -46,7 +46,7 @@ const DEFAULT_CONFIG = {
   // Experimental AI-content detector. Points at the bonsai-detector Cloud
   // Run service. Leave blank to short-circuit the detect handler.
   detectorBaseUrl: "https://bonsai-detector-ihp3uocf7a-el.a.run.app",
-  experimentalAiDetector: false,
+  experimentalAiDetector: true,
 };
 
 /** @returns {Promise<BonsaiConfig>} */
