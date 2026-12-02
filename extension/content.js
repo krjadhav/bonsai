@@ -21,7 +21,6 @@
   // fires attachControls many times per scroll — holding them briefly lets us
   // ship one `bonsai:filter` request per burst instead of one per article.
   const FILTER_DEBOUNCE_MS = 250;
-  const MAX_LOCAL = 500;
   // Each tier is PROGRESS_TARGET ratings. The bar always shows progress within
   // the current tier (count mod PROGRESS_TARGET). After the last tier the bar
   // stays full and the tier label pins at Diamond.
@@ -569,77 +568,23 @@
   // --------------------------------------------------------------------------
   // Storage mutations — only decided posts live here
   // --------------------------------------------------------------------------
-  /**
-   * @param {BonsaiCapture} payload
-   * @param {"yes" | "no"} decision
-   */
-  let ratingWrite = Promise.resolve();
   /** @param {BonsaiCapture} payload @param {"yes" | "no"} decision */
-  function persistDecision(payload, decision) {
-    const snapshot = { ...payload };
-    const previous = ratingWrite;
-    ratingWrite = (async () => {
-      await previous;
-      await persistDecisionNow(snapshot, decision);
-    })();
-    return ratingWrite;
-  }
-  /** @param {BonsaiCapture} payload @param {"yes" | "no"} decision */
-  async function persistDecisionNow(payload, decision) {
-    if (!isExtAlive()) {
-      teardownOnInvalidation();
-      return;
-    }
+  async function persistDecision(payload, decision) {
+    if (!isExtAlive()) return teardownOnInvalidation();
     try {
-      const store = await chrome.storage.local.get(STORAGE_KEY);
-      const captures = /** @type {BonsaiCapture[]} */ (store[STORAGE_KEY] || []);
-      const idx = captures.findIndex((c) => c.postId === payload.postId);
-      /** @type {BonsaiCapture} */
-      const entry = {
-        ...payload,
-        decision,
-        decidedAt: new Date().toISOString(),
-      };
-      if (idx === -1) captures.unshift(entry);
-      else captures[idx] = { ...captures[idx], ...entry };
-      if (captures.length > MAX_LOCAL) captures.length = MAX_LOCAL;
-      await chrome.storage.local.set({ [STORAGE_KEY]: captures });
-      chrome.runtime
-        .sendMessage({ type: "bonsai:decision", payload: entry })
-        .catch(() => {});
-    } catch (e) {
-      if (!isExtAlive()) teardownOnInvalidation();
-      else console.warn("bonsai persistDecision failed", e);
-    }
+      const response = await chrome.runtime.sendMessage({ type: "bonsai:decision", payload: {
+        ...payload, decision, decidedAt: new Date().toISOString(),
+      } });
+      if (response?.error) throw new Error(response.error);
+    } catch (error) { console.warn("Bonsai rating could not be saved", error); }
   }
-
   /** @param {string | null} postId */
   async function removeDecision(postId) {
-    if (!isExtAlive()) {
-      teardownOnInvalidation();
-      return;
-    }
+    if (!isExtAlive()) return teardownOnInvalidation();
     try {
-      const store = await chrome.storage.local.get(STORAGE_KEY);
-      const captures = /** @type {BonsaiCapture[]} */ (store[STORAGE_KEY] || []);
-      const idx = captures.findIndex((c) => c.postId === postId);
-      if (idx !== -1) {
-        captures.splice(idx, 1);
-        await chrome.storage.local.set({ [STORAGE_KEY]: captures });
-      }
-      // Even if the capture isn't in local storage (e.g. a device that never
-      // saw this row until the last hydrate), tell background to DELETE it in
-      // Firestore. background.js enqueues a tombstone so hydrate won't
-      // resurrect the row before the delete lands.
-      if (postId) {
-        chrome.runtime
-          .sendMessage({ type: "bonsai:removeDecision", postId })
-          .catch(() => {});
-      }
-    } catch (e) {
-      if (!isExtAlive()) teardownOnInvalidation();
-      else console.warn("bonsai removeDecision failed", e);
-    }
+      const response = await chrome.runtime.sendMessage({ type: "bonsai:removeDecision", postId });
+      if (response?.error) throw new Error(response.error);
+    } catch (error) { console.warn("Bonsai rating could not be removed", error); }
   }
 
   // --------------------------------------------------------------------------
@@ -808,7 +753,7 @@
     }
 
     paint(null);
-    if (linkedin) {
+    {
       void (async () => {
         try {
           const store = await chrome.storage.local.get(STORAGE_KEY);
@@ -1596,7 +1541,7 @@
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
       if (changes[STORAGE_KEY]) {
-        if (linkedin) {
+        {
           const captures = /** @type {BonsaiCapture[]} */ (changes[STORAGE_KEY].newValue || []);
           for (const [id, t] of tracked) t.paint(captures.find((c) => c.postId === id)?.decision || null);
         }

@@ -50,6 +50,7 @@ Visibility, regions, publisher name, contact email, support URL, and homepage: p
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 1.3.1 | 2026-12-02 | Serialize shared rating changes and removals across tabs. | Draft; not submitted |
 | 1.3.0 | 2026-12-02 | LinkedIn home-feed ratings using shared account/persistence/progress. | Draft; not submitted |
 
 ## Review Notes

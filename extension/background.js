@@ -55,6 +55,41 @@ async function getConfig() {
   return { ...DEFAULT_CONFIG, .../** @type {Partial<BonsaiConfig>} */ (cfg || {}) };
 }
 
+// Serialize capture mutations, drains and hydration across every tab. Durable
+// state remains in storage; this queue only orders work within a worker lifetime.
+let captureWork = Promise.resolve();
+/** @template T @param {() => Promise<T>} work @returns {Promise<T>} */
+function serializeCaptures(work) {
+  const previous = captureWork;
+  const result = (async () => { await previous; return work(); })();
+  captureWork = result.then(() => {}, () => {});
+  return result;
+}
+function drainPending() { return serializeCaptures(drainPendingInternal); }
+function drainPendingDeletes() { return serializeCaptures(drainPendingDeletesInternal); }
+function hydrateFromBackend() { return serializeCaptures(hydrateFromBackendInternal); }
+/** @param {BonsaiCapture} capture */
+function trySendCapture(capture) { return serializeCaptures(() => saveCapture(capture)); }
+/** @param {string} postId */
+function trySendRemove(postId) { return serializeCaptures(() => deleteCapture(postId)); }
+
+/** @param {BonsaiCapture | null} capture @param {string} postId */
+async function updateLocalCapture(capture, postId) {
+  const store = await chrome.storage.local.get([STORAGE_KEY, TOTALS_KEY]);
+  const captures = /** @type {BonsaiCapture[]} */ (store[STORAGE_KEY] || []);
+  const old = captures.find(c => c.postId === postId);
+  const next = captures.filter(c => c.postId !== postId);
+  if (capture) next.unshift(capture);
+  const totals = /** @type {{yes:number,no:number}|undefined} */ (store[TOTALS_KEY]);
+  const counts = totals ? { ...totals } : {
+    yes: captures.filter(c => c.decision === "yes").length,
+    no: captures.filter(c => c.decision === "no").length,
+  };
+  if (old?.decision) counts[old.decision] = Math.max(0, counts[old.decision] - 1);
+  if (capture?.decision) counts[capture.decision]++;
+  await chrome.storage.local.set({ [STORAGE_KEY]: next, [TOTALS_KEY]: counts });
+}
+
 // ---------------------------------------------------------------------------
 // Install hooks:
 //   * Fresh install only: open the onboarding tab. Users rarely pin the
@@ -459,7 +494,7 @@ let drainInFlight = /** @type {Promise<{ drained: number, remaining: number } | 
   null
 );
 
-async function drainPending() {
+async function drainPendingInternal() {
   if (drainInFlight) return drainInFlight;
   drainInFlight = (async () => {
     const [cfg, { [USER_KEY]: userRaw }, { [PENDING_KEY]: raw }] = await Promise.all([
@@ -507,9 +542,14 @@ async function drainPending() {
 // it also lands in the backend, going through bonsaiPending as a durable
 // buffer against any transient failure.
 /** @param {BonsaiCapture} capture */
-async function trySendCapture(capture) {
+async function saveCapture(capture) {
+  if (!capture?.postId || !["yes", "no"].includes(capture.decision || "")) throw new Error("Invalid rating");
+  const store = await chrome.storage.local.get(PENDING_DELETES_KEY);
+  const deletes = /** @type {string[]} */ (store[PENDING_DELETES_KEY] || []);
+  await chrome.storage.local.set({ [PENDING_DELETES_KEY]: deletes.filter(id => id !== capture.postId) });
   await enqueuePending(capture);
-  return drainPending();
+  await updateLocalCapture(capture, capture.postId);
+  return drainPendingInternal();
 }
 
 // ---------------------------------------------------------------------------
@@ -557,7 +597,7 @@ let deleteDrainInFlight = /** @type {Promise<{ drained: number, remaining: numbe
   null
 );
 
-async function drainPendingDeletes() {
+async function drainPendingDeletesInternal() {
   if (deleteDrainInFlight) return deleteDrainInFlight;
   deleteDrainInFlight = (async () => {
     const [cfg, { [USER_KEY]: userRaw }, { [PENDING_DELETES_KEY]: raw }] = await Promise.all([
@@ -597,7 +637,7 @@ async function drainPendingDeletes() {
 }
 
 /** @param {string | null | undefined} postId */
-async function trySendRemove(postId) {
+async function deleteCapture(postId) {
   if (!postId) return { skipped: true };
   // Drop any still-queued POST for this id so we never ship the capture
   // right after the user asked to delete it.
@@ -608,7 +648,8 @@ async function trySendRemove(postId) {
     await chrome.storage.local.set({ [PENDING_KEY]: filtered });
   }
   await enqueuePendingDelete(postId);
-  return drainPendingDeletes();
+  await updateLocalCapture(null, postId);
+  return drainPendingDeletesInternal();
 }
 
 // Pull every post this user previously submitted and merge into local storage.
@@ -616,7 +657,7 @@ async function trySendRemove(postId) {
 // device) rehydrates the teaching-progress bar instead of restarting the
 // count from zero. Local wins on conflict: if the user rated the same post
 // twice offline, their most recent local decision stays.
-async function hydrateFromBackend() {
+async function hydrateFromBackendInternal() {
   const [cfg, { [USER_KEY]: userRaw }, { [STORAGE_KEY]: capRaw }, { [PENDING_DELETES_KEY]: tombsRaw }] = await Promise.all([
     getConfig(),
     chrome.storage.local.get(USER_KEY),
@@ -659,7 +700,7 @@ async function hydrateFromBackend() {
   // to forget. Totals reflect what's actually persisted in Firestore.
   let yes = 0;
   let no = 0;
-  for (const it of items) {
+  for (const it of merged) {
     if (it.decision === "yes") yes++;
     else if (it.decision === "no") no++;
   }

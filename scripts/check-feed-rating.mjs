@@ -2,8 +2,10 @@
 /* global chrome, document */
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 const ext = resolve('extension');
+const version = JSON.parse(readFileSync('package.json','utf8')).version;
 const browser = await puppeteer.launch({headless:true,args:[`--disable-extensions-except=${ext}`,`--load-extension=${ext}`]});
 try {
   const target = await browser.waitForTarget(t => t.type() === 'service_worker');
@@ -30,12 +32,27 @@ try {
     await page.goto(host);
     await page.waitForSelector('.bonsai-thumb--yes');
     assert.equal(await page.$$eval('.bonsai-header', es => es.length),1);
-    assert.equal(await page.$eval('.bonsai-version', el => el.textContent), 'v1.3.0');
+    assert.equal(await page.$eval('.bonsai-version', el => el.textContent), 'v' + version);
     await page.click('.bonsai-thumb--yes');
     const id = host.includes('linkedin') ? 'linkedin_ugcPost_123' : '123';
     await worker.waitForFunction(async (postId) => {
       const data = await chrome.storage.local.get('bonsaiCaptures');
       return /** @type {BonsaiCapture[]} */ (data.bonsaiCaptures || []).some(c => c.postId===postId && c.decision==='yes');
+    }, {}, id);
+    await page.click('.bonsai-thumb--no');
+    await worker.waitForFunction(async postId => {
+      const data = await chrome.storage.local.get('bonsaiCaptures');
+      return /** @type {BonsaiCapture[]} */ (data.bonsaiCaptures).some(c => c.postId === postId && c.decision === 'no');
+    }, {}, id);
+    await page.click('.bonsai-footer__remove');
+    await worker.waitForFunction(async postId => {
+      const data = await chrome.storage.local.get('bonsaiCaptures');
+      return !/** @type {BonsaiCapture[]} */ (data.bonsaiCaptures).some(c => c.postId === postId);
+    }, {}, id);
+    await page.click('.bonsai-thumb--yes');
+    await worker.waitForFunction(async postId => {
+      const data = await chrome.storage.local.get('bonsaiPendingDeletes');
+      return !/** @type {string[]} */ (data.bonsaiPendingDeletes || []).includes(postId);
     }, {}, id);
     if(host.includes('linkedin')) {
       await page.reload();
