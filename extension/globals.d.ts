@@ -2,7 +2,7 @@
 
 interface Window {
   __bonsaiInjected?: boolean;
-  bonsaiLinkedIn?: { selector: string; extract(article: HTMLElement): BonsaiCapture };
+  bonsaiLinkedIn?: { selector: string; extract(article: HTMLElement): BonsaiCapture; authorElement(article: HTMLElement): HTMLElement | null; flags(article: HTMLElement): {promoted: boolean; madeWithAi: boolean} };
 }
 
 interface BonsaiUser {

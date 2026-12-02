@@ -698,12 +698,14 @@
       // so videos captured at click time get the pbs.twimg.com URL instead of
       // the null that extractTweet saw at attach.
       if (linkedin) Object.assign(payload, linkedin.extract(article));
+      if (!linkedin) {
       const freshScope = outerTweetScope(article);
       const freshTypes = detectMedia(freshScope);
       payload.mediaTypes = freshTypes;
       payload.hasMedia = freshTypes.length > 0;
       const freshThumb = detectThumbnail(freshScope);
       if (freshThumb) payload.thumbnailUrl = freshThumb;
+      }
       persistDecision(payload, decision);
     }
 

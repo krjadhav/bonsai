@@ -24,7 +24,7 @@ try {
     if (!req.isNavigationRequest()) { void req.respond({status:204,body:""}); return; }
     const linked = req.url().includes('linkedin.com');
     const body = linked
-      ? `<div data-testid="mainFeed"><div role="listitem">Suggested people</div><div role="listitem" componentkey="update-card-focusfixtureFeedType_MAIN_FEED_RELEVANCE"><span data-testid="expandable-text-box">Fixture post</span><button id="native">Like</button></div></div><script type="application/json">{"duplicateDetection":{"dedupeId":"urn:li:ugcPost:123","semanticId":"fixture"}}</script>`
+      ? `<div data-testid="mainFeed"><div role="listitem">Suggested people</div><div role="listitem" componentkey="update-card-focusfixtureFeedType_MAIN_FEED_RELEVANCE"><a href="https://www.linkedin.com/in/fixture/"><p>Fixture Author</p></a><time datetime="2026-12-01T12:00:00Z"></time><span data-testid="expandable-text-box">Fixture post</span><video poster="https://example.org/poster.png"></video><a href="https://example.org/article"><h3>Article title</h3></a><button id="native">Like</button></div></div><script type="application/json">{"duplicateDetection":{"dedupeId":"urn:li:ugcPost:123","semanticId":"fixture"}}</script>`
       : `<div><article role="article"><div data-testid="User-Name">Test @test</div><a href="/test/status/123"><time datetime="2026-12-02T00:00:00Z">Today</time></a><div data-testid="tweetText">X fixture</div><div role="group"></div></article></div>`;
     void req.respond({status:200,contentType:'text/html',body:`<!doctype html><html><body>${body}</body></html>`});
   });
@@ -39,6 +39,16 @@ try {
       const data = await chrome.storage.local.get('bonsaiCaptures');
       return /** @type {BonsaiCapture[]} */ (data.bonsaiCaptures || []).some(c => c.postId===postId && c.decision==='yes');
     }, {}, id);
+    if (host.includes('linkedin')) {
+      const capture = await worker.evaluate(async () => /** @type {BonsaiCapture[]} */ ((await chrome.storage.local.get('bonsaiCaptures')).bonsaiCaptures).find(c => c.postId === 'linkedin_ugcPost_123'));
+      assert.equal(capture?.authorName, 'Fixture Author');
+      assert.equal(capture?.authorHandle, 'https://www.linkedin.com/in/fixture/');
+      assert.equal(capture?.tweetedAt, '2026-12-01T12:00:00.000Z');
+      assert.deepEqual(capture?.mediaTypes, ['video']);
+      assert.equal(capture?.thumbnailUrl, 'https://example.org/poster.png');
+      assert.match(capture?.content || '', /Article title/);
+      assert.match(capture?.content || '', /https:\/\/example.org\/article/);
+    }
     await page.click('.bonsai-thumb--no');
     await worker.waitForFunction(async postId => {
       const data = await chrome.storage.local.get('bonsaiCaptures');

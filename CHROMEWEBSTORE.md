@@ -34,7 +34,7 @@ Single purpose: Help users rate and filter their social feeds.
 
 ## Privacy & Data Use
 
-The extension processes Google identity/profile information and authentication tokens for account access. Rated-post content, author/context fields when available, post URLs, decisions and timestamps are stored locally and sent to the Bonsai backend for account-scoped persistence. LinkedIn currently saves its stable post identity, URL, visible text, and rating timestamps; richer metadata is deferred. Unrated X post text and author fields are sent for rule evaluation; enabled AI detection sends text to the detector. Unrated impressions are not saved as capture records. Preferences and onboarding state are local. Images/videos are represented by available preview URLs rather than uploaded media bytes.
+The extension processes Google identity/profile information and authentication tokens for account access. Rated-post content, author/context fields when available, post URLs, decisions and timestamps are stored locally and sent to the Bonsai backend for account-scoped persistence. LinkedIn saves stable identity, URL, visible text, author profile, available timestamps, media types and preview URLs, and article-card context. Unrated X post text and author fields are sent for rule evaluation; enabled AI detection sends text to the detector. Unrated impressions are not saved as capture records. Preferences and onboarding state are local. Images/videos are represented by available preview URLs rather than uploaded media bytes.
 
 No dedicated health, financial, location, or private-message collection is implemented. User-rated feed text may contain personal information. Google authentication and Google Cloud hosting are external service providers. Publisher data-use certifications and retention/deletion policy review remain pending.
 
@@ -50,6 +50,7 @@ Visibility, regions, publisher name, contact email, support URL, and homepage: p
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 1.4.0 | 2026-12-02 | LinkedIn author, timestamp, media previews and article-card capture. | Draft; not submitted |
 | 1.3.1 | 2026-12-02 | Serialize shared rating changes and removals across tabs. | Draft; not submitted |
 | 1.3.0 | 2026-12-02 | LinkedIn home-feed ratings using shared account/persistence/progress. | Draft; not submitted |
 
