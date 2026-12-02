@@ -578,3 +578,5 @@
 @keyframes bonsai-ai-spin {
   to { transform: rotate(360deg); }
 }
+
+.bonsai-version { margin-left: auto; font-size: 10px; white-space: nowrap; }

@@ -2,6 +2,7 @@
 
 interface Window {
   __bonsaiInjected?: boolean;
+  bonsaiLinkedIn?: { selector: string; extract(article: HTMLElement): BonsaiCapture };
 }
 
 interface BonsaiUser {

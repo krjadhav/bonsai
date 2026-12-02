@@ -1,0 +1,57 @@
+# Chrome Web Store Listing — Bonsai: Feed Filter
+
+Last Updated: 2026-12-02
+
+## Store Listing
+
+Name: Bonsai: Feed Filter
+
+Short description: Rate posts on X and LinkedIn, and filter ads and muted words on X.
+
+Detailed description: Mark posts More like this or Less like this and keep your ratings with your Bonsai account. Track combined rating progress across X and LinkedIn. On X, hide ads and muted words, reveal hidden posts, and optionally view experimental AI/Human confidence labels. LinkedIn currently supports ratings on recognized home-feed cards; filtering and AI labels are planned. Ratings do not yet train a personalized filter.
+
+Category: Productivity (proposed). Primary language: English.
+Single purpose: Help users rate and filter their social feeds.
+
+## Graphics & Assets
+
+128px store icon exists at extension/icons/bonsai-128.png. X screenshots need review; LinkedIn screenshots pending. Required store screenshots and promotional graphics are not yet verified ready.
+
+## Permissions Justification
+
+| Permission or host | Purpose |
+| --- | --- |
+| identity | Obtain the Chrome OAuth redirect URL for Google sign-in. |
+| storage | Save ratings, preferences, setup state, account session, and pending synchronization. |
+| tabs | Open/focus setup and sign-in tabs and close completed authentication tabs. |
+| webNavigation | Catch authentication redirects as a fallback. |
+| webRequest | Intercept the authentication redirect before the unavailable redirect host loads. |
+| alarms | Refresh the account session before expiry. |
+| https://x.com/* and https://twitter.com/* | Read feed cards and show rating/filter controls. |
+| https://www.linkedin.com/* | Recognize home-feed cards and show rating controls, including after in-site navigation. |
+| https://*.chromiumapp.org/* | Complete Google authentication. |
+| https://*.run.app/* | Save/retrieve ratings and request filtering and experimental AI classification from Bonsai services. |
+
+## Privacy & Data Use
+
+The extension processes Google identity/profile information and authentication tokens for account access. Rated-post content, author/context fields when available, post URLs, decisions and timestamps are stored locally and sent to the Bonsai backend for account-scoped persistence. LinkedIn currently saves its stable post identity, URL, visible text, and rating timestamps; richer metadata is deferred. Unrated X post text and author fields are sent for rule evaluation; enabled AI detection sends text to the detector. Unrated impressions are not saved as capture records. Preferences and onboarding state are local. Images/videos are represented by available preview URLs rather than uploaded media bytes.
+
+No dedicated health, financial, location, or private-message collection is implemented. User-rated feed text may contain personal information. Google authentication and Google Cloud hosting are external service providers. Publisher data-use certifications and retention/deletion policy review remain pending.
+
+## Privacy Policy
+
+Public policy URL: pending. Must match these disclosures before submission.
+
+## Distribution and Developer Info
+
+Visibility, regions, publisher name, contact email, support URL, and homepage: pending publisher confirmation.
+
+## Version History
+
+| Version | Date | Changes | Status |
+| --- | --- | --- | --- |
+| 1.3.0 | 2026-12-02 | LinkedIn home-feed ratings using shared account/persistence/progress. | Draft; not submitted |
+
+## Review Notes
+
+Live LinkedIn acceptance, additional feed variants, and screenshot readiness are pending. Unknown post identities are intentionally skipped. AI confidence is experimental, not proof of authorship. LinkedIn ads, AI labels, rich capture details, and hidden-post behavior are not advertised as released. No store rejection history supplied.

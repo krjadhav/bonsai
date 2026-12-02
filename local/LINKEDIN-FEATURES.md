@@ -1,6 +1,6 @@
 # LinkedIn feature rollout
 
-Status: planned; implementation has not started. Baseline: v1.2.2.
+Status: Rate Posts implemented in v1.3.0 with automated fixture verification; live LinkedIn acceptance remains pending. Baseline: v1.2.2.
 
 ## Agreed scope
 
@@ -114,3 +114,9 @@ Root AGENTS.md and .local/AGENTS.md were read. There is currently no local/AGENT
 - [ ] Global regression checklist completed
 
 Use LINKEDIN-TESTPLAN.md for manual acceptance and test records.
+
+## Increment 1 verification and limits
+
+The adapter supports the supplied current main-feed layout, using serialized duplicateDetection metadata to map semantic card keys to stable activity/ugcPost URNs. Unknown identities are skipped, never guessed. LinkedIn captures use prefixed IDs; X IDs remain unchanged. Minimum text/permalink capture and existing shared change/remove controls are reused; comprehensive change/remove synchronization is still increment 2. Rich metadata and LinkedIn filtering/detection remain deferred.
+
+Automated Chromium fixtures cover X/LinkedIn saves, ID isolation, LinkedIn selection restoration, and recycled unknown cards. Live signed-in scrolling, dynamically fetched identity metadata, cross-tab races, layout modes, and all remaining manual checklist items are pending. No deployment or live-site verification is claimed.

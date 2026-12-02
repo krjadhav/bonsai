@@ -10,6 +10,8 @@
   if (window.__bonsaiInjected) return;
   window.__bonsaiInjected = true;
 
+  const linkedin = window.bonsaiLinkedIn;
+  const postSelector = linkedin?.selector || 'article[role="article"]';
   const PROCESSED = "bonsaiProcessed";
   const STORAGE_KEY = "bonsaiCaptures";
   const ONBOARDED_KEY = "bonsaiOnboarded";
@@ -80,6 +82,7 @@
    * @property {HTMLElement} footer
    * @property {BonsaiCapture} payload
    * @property {HTMLElement | null} hiddenBar
+   * @property {(decision: "yes" | "no" | null) => void} paint
    * @property {HTMLElement | null} aiTag
    */
   /** @type {Map<string, TrackedArticle>} */
@@ -570,7 +573,19 @@
    * @param {BonsaiCapture} payload
    * @param {"yes" | "no"} decision
    */
-  async function persistDecision(payload, decision) {
+  let ratingWrite = Promise.resolve();
+  /** @param {BonsaiCapture} payload @param {"yes" | "no"} decision */
+  function persistDecision(payload, decision) {
+    const snapshot = { ...payload };
+    const previous = ratingWrite;
+    ratingWrite = (async () => {
+      await previous;
+      await persistDecisionNow(snapshot, decision);
+    })();
+    return ratingWrite;
+  }
+  /** @param {BonsaiCapture} payload @param {"yes" | "no"} decision */
+  async function persistDecisionNow(payload, decision) {
     if (!isExtAlive()) {
       teardownOnInvalidation();
       return;
@@ -655,7 +670,7 @@
     if (article.getAttribute("data-testid") === "twitterArticleReadView") return;
     article.dataset[PROCESSED] = "1";
 
-    const payload = extractTweet(article);
+    const payload = linkedin ? linkedin.extract(article) : extractTweet(article);
     if (!payload.postId) {
       delete article.dataset[PROCESSED];
       return;
@@ -701,6 +716,8 @@
       header.dataset.state = s;
       footer.dataset.state = s;
       article.dataset.bonsaiState = s;
+      btnYes.setAttribute("aria-pressed", String(decision === "yes"));
+      btnNo.setAttribute("aria-pressed", String(decision === "no"));
       btnYes.classList.toggle("is-active", decision === "yes");
       btnNo.classList.toggle("is-active", decision === "no");
       state.dataset.state = s;
@@ -721,6 +738,13 @@
     function handleChoose(ev, decision) {
       ev.preventDefault();
       ev.stopPropagation();
+      if (linkedin) {
+        const fresh = linkedin.extract(article);
+        if (!fresh.postId || fresh.postId !== payload.postId) {
+          reconcileLinkedIn();
+          return;
+        }
+      }
       if (article.dataset.bonsaiState === decision) return;
       paint(decision);
       // Re-detect media: X lazy-loads the video player after attach, so the
@@ -728,6 +752,7 @@
       // Same hydration race applies to the poster — re-read the thumbnail too
       // so videos captured at click time get the pbs.twimg.com URL instead of
       // the null that extractTweet saw at attach.
+      if (linkedin) Object.assign(payload, linkedin.extract(article));
       const freshScope = outerTweetScope(article);
       const freshTypes = detectMedia(freshScope);
       payload.mediaTypes = freshTypes;
@@ -764,7 +789,10 @@
       parentStyle.display.includes("flex") &&
       parentStyle.flexDirection.startsWith("row");
 
-    if (parent && !parentIsRow) {
+    if (linkedin) {
+      article.prepend(header);
+      article.appendChild(footer);
+    } else if (parent && !parentIsRow) {
       parent.insertBefore(header, article);
       if (article.nextSibling) parent.insertBefore(footer, article.nextSibling);
       else parent.appendChild(footer);
@@ -780,6 +808,15 @@
     }
 
     paint(null);
+    if (linkedin) {
+      void (async () => {
+        try {
+          const store = await chrome.storage.local.get(STORAGE_KEY);
+          const saved = /** @type {BonsaiCapture[]} */ (store[STORAGE_KEY] || []);
+          if (article.dataset.bonsaiState === "pending") paint(saved.find((c) => c.postId === payload.postId)?.decision || null);
+        } catch { /* Extension may have been reloaded. */ }
+      })();
+    }
 
     // Register for filter evaluation. Only posts with a stable postId can be
     // collapsed by decision (we need it as the dedup key in the batch call).
@@ -791,9 +828,10 @@
         payload,
         hiddenBar: null,
         aiTag: null,
+        paint,
       });
-      queueForFilter(payload.postId);
-      maybeAttachAiTag(payload.postId);
+      if (!linkedin) queueForFilter(payload.postId);
+      if (!linkedin) maybeAttachAiTag(payload.postId);
     }
   }
 
@@ -1136,6 +1174,7 @@
   // Cheap — one batched call to the backend regardless of how many are on
   // screen, same debounce as the scroll path.
   function requeueAll() {
+    if (linkedin) return;
     for (const id of tracked.keys()) filterQueue.add(id);
     if (filterTimer !== null) return;
     filterTimer = setTimeout(flushFilterQueue, FILTER_DEBOUNCE_MS);
@@ -1244,6 +1283,10 @@
         Diamond tier reached on both sides. Bonsai is fully trained.
       </div>
     `;
+    const version = document.createElement("span");
+    version.className = "bonsai-version";
+    version.textContent = "v" + chrome.runtime.getManifest().version;
+    el.querySelector(".bonsai-progress__header")?.appendChild(version);
     document.body.appendChild(el);
     progressEl = el;
 
@@ -1486,9 +1529,24 @@
   // --------------------------------------------------------------------------
   /** @param {Document | HTMLElement} root */
   function scan(root) {
-    root.querySelectorAll('article[role="article"]').forEach((a) =>
+    root.querySelectorAll(postSelector).forEach((a) =>
       attachControls(/** @type {HTMLElement} */ (a)),
     );
+  }
+
+  let linkedFrame = 0;
+  function reconcileLinkedIn() {
+    linkedFrame = 0;
+    if (!linkedin || !isExtAlive()) return;
+    for (const [id, t] of tracked) {
+      if (!t.article.isConnected || linkedin.extract(t.article).postId !== id) {
+        t.header.remove();
+        t.footer.remove();
+        delete t.article.dataset[PROCESSED];
+        tracked.delete(id);
+      }
+    }
+    scan(document);
   }
 
   domObserver = new MutationObserver((muts) => {
@@ -1496,11 +1554,15 @@
       teardownOnInvalidation();
       return;
     }
+    if (linkedin) {
+      if (!linkedFrame) linkedFrame = requestAnimationFrame(reconcileLinkedIn);
+      return;
+    }
     for (const m of muts) {
       m.addedNodes.forEach((n) => {
         if (n.nodeType !== 1) return;
         const el = /** @type {HTMLElement} */ (n);
-        if (typeof el.matches === "function" && el.matches('article[role="article"]')) {
+        if (typeof el.matches === "function" && el.matches(postSelector)) {
           attachControls(el);
         } else {
           scan(el);
@@ -1510,7 +1572,7 @@
   });
 
   async function refreshAiEnabled() {
-    if (!isExtAlive()) return;
+    if (!isExtAlive() || linkedin) return;
     try {
       /** @type {BonsaiConfig} */
       const cfg = await chrome.runtime.sendMessage({ type: "bonsai:getConfig" });
@@ -1526,7 +1588,7 @@
 
   function boot() {
     scan(document);
-    if (domObserver) domObserver.observe(document.body, { childList: true, subtree: true });
+    if (domObserver) domObserver.observe(document.body, { childList: true, subtree: true, ...(linkedin ? { attributes: true, attributeFilter: ["componentkey"] } : {}) });
     mountProgress();
     refreshProgress();
     refreshAiEnabled();
@@ -1534,6 +1596,10 @@
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
       if (changes[STORAGE_KEY]) {
+        if (linkedin) {
+          const captures = /** @type {BonsaiCapture[]} */ (changes[STORAGE_KEY].newValue || []);
+          for (const [id, t] of tracked) t.paint(captures.find((c) => c.postId === id)?.decision || null);
+        }
         // Deferred through refreshProgress so it also pulls the cached
         // backend totals instead of only counting the (truncated) local set.
         refreshProgress();
