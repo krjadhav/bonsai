@@ -90,6 +90,8 @@
   // Pending ids waiting for the next debounced filter flush.
   /** @type {Set<string>} */
   const filterQueue = new Set();
+  let filterGeneration = 0;
+  let detectGeneration = 0;
   /** @type {ReturnType<typeof setTimeout> | null} */
   let filterTimer = null;
 
@@ -777,8 +779,8 @@
         aiTag: null,
         paint,
       });
-      if (!linkedin) queueForFilter(payload.postId);
-      if (!linkedin) maybeAttachAiTag(payload.postId);
+      queueForFilter(payload.postId);
+      maybeAttachAiTag(payload.postId);
     }
   }
 
@@ -827,6 +829,7 @@
    * @returns {HTMLElement | null}
    */
   function findUserNameBlock(article) {
+    if (linkedin) return linkedin.authorElement(article);
     return /** @type {HTMLElement | null} */ (
       article.querySelector('[data-testid="User-Name"]')
     );
@@ -867,6 +870,7 @@
    * @param {HTMLElement} tag
    */
   function mountAiTag(userEl, tag) {
+    if (linkedin) { userEl.parentElement?.appendChild(tag); return; }
     const rows = userEl.querySelectorAll("div");
     for (let i = rows.length - 1; i >= 0; i--) {
       const row = /** @type {HTMLElement} */ (rows[i]);
@@ -915,6 +919,8 @@
       return;
     }
     if (detectQueue.size === 0) return;
+    if (!aiEnabled) { detectQueue.clear(); return; }
+    const generation = detectGeneration;
     const ids = Array.from(detectQueue).slice(0, DETECT_BATCH);
     for (const id of ids) detectQueue.delete(id);
     const items = ids
@@ -940,11 +946,18 @@
       else console.warn("bonsai detect message failed", e);
       return;
     }
+    if (!aiEnabled || generation !== detectGeneration) return;
     if (res && !res.skipped && Array.isArray(res.results)) {
       for (const r of res.results) {
         detectCache.set(r.postId, r);
         const t = tracked.get(r.postId);
-        if (t) paintAiTag(t, r);
+        if (t && t.article.isConnected && (!linkedin || linkedin.extract(t.article).postId === r.postId)) paintAiTag(t, r);
+      }
+    }
+    for (const id of ids) {
+      if (!detectCache.has(id)) {
+        const t = tracked.get(id);
+        if (t) removeAiTag(t);
       }
     }
     if (detectQueue.size > 0) {
@@ -953,6 +966,10 @@
   }
 
   function requeueAllDetect() {
+    detectGeneration++;
+    detectQueue.clear();
+    if (detectTimer !== null) clearTimeout(detectTimer);
+    detectTimer = null;
     if (!aiEnabled) {
       for (const t of tracked.values()) removeAiTag(t);
       return;
@@ -995,8 +1012,10 @@
       return;
     }
     if (filterQueue.size === 0) return;
-    const ids = Array.from(filterQueue);
-    filterQueue.clear();
+    const generation = filterGeneration;
+    const ids = Array.from(filterQueue).slice(0, 100);
+    for (const id of ids) filterQueue.delete(id);
+    if (filterQueue.size) filterTimer = setTimeout(flushFilterQueue, FILTER_DEBOUNCE_MS);
     const posts = ids
       .map((id) => tracked.get(id))
       .filter(/** @returns {t is TrackedArticle} */ (t) => Boolean(t))
@@ -1004,7 +1023,7 @@
         // Re-detect ad flags right before sending — X hydrates the "Made
         // with AI" chip and some promoted card shells after the article
         // first mounts, so the attach-time read can be stale.
-        const fresh = detectAdFlags(t.article);
+        const fresh = linkedin ? linkedin.flags(t.article) : detectAdFlags(t.article);
         t.payload.isPromoted = fresh.promoted;
         t.payload.isMadeWithAi = fresh.madeWithAi;
         return {
@@ -1020,13 +1039,13 @@
     /** @type {{ decisions?: Array<{ postId: string, hide: boolean, reason?: string | null }>, skipped?: true }} */
     let res;
     try {
-      res = await chrome.runtime.sendMessage({ type: "bonsai:filter", posts });
+      res = await chrome.runtime.sendMessage({ type: "bonsai:filter", posts, adsOnly: Boolean(linkedin) });
     } catch (e) {
       if (!isExtAlive()) teardownOnInvalidation();
       else console.warn("bonsai filter message failed", e);
       return;
     }
-    if (!res || res.skipped || !Array.isArray(res.decisions)) return;
+    if (generation !== filterGeneration || !res || res.skipped || !Array.isArray(res.decisions)) return;
     for (const d of res.decisions) {
       applyDecision(d.postId, Boolean(d.hide), d.reason || null);
     }
@@ -1039,7 +1058,7 @@
    */
   function applyDecision(postId, hide, reason) {
     const t = tracked.get(postId);
-    if (!t) return;
+    if (!t || !t.article.isConnected || (linkedin && linkedin.extract(t.article).postId !== postId)) return;
     if (hide) collapseArticle(t, reason);
     else revealArticle(t);
   }
@@ -1072,7 +1091,7 @@
     });
 
     // Insert the bar where the header lived so vertical rhythm stays steady.
-    const anchor = t.header.parentNode ? t.header : t.article;
+    const anchor = linkedin ? t.article : t.header.parentNode ? t.header : t.article;
     const parent = anchor.parentNode;
     if (parent) parent.insertBefore(bar, anchor);
     t.hiddenBar = bar;
@@ -1121,7 +1140,7 @@
   // Cheap — one batched call to the backend regardless of how many are on
   // screen, same debounce as the scroll path.
   function requeueAll() {
-    if (linkedin) return;
+    filterGeneration++;
     for (const id of tracked.keys()) filterQueue.add(id);
     if (filterTimer !== null) return;
     filterTimer = setTimeout(flushFilterQueue, FILTER_DEBOUNCE_MS);
@@ -1482,17 +1501,32 @@
   }
 
   let linkedFrame = 0;
+  /** @type {Set<Element>} */
+  const dirtyCards = new Set();
   function reconcileLinkedIn() {
     linkedFrame = 0;
     if (!linkedin || !isExtAlive()) return;
     for (const [id, t] of tracked) {
-      if (!t.article.isConnected || linkedin.extract(t.article).postId !== id) {
+      if (t.article.isConnected && !dirtyCards.has(t.article)) continue;
+      const fresh = t.article.isConnected ? linkedin.extract(t.article) : null;
+      if (!fresh || fresh.postId !== id) {
+        revealArticle(t);
+        removeAiTag(t);
         t.header.remove();
         t.footer.remove();
         delete t.article.dataset[PROCESSED];
         tracked.delete(id);
+        detectCache.delete(id);
+      } else {
+        if (fresh.content !== t.payload.content || fresh.isPromoted !== t.payload.isPromoted) {
+          t.payload = fresh;
+          detectCache.delete(id);
+          queueForFilter(id);
+          maybeAttachAiTag(id);
+        }
       }
     }
+    dirtyCards.clear();
     scan(document);
   }
 
@@ -1502,6 +1536,12 @@
       return;
     }
     if (linkedin) {
+      for (const mutation of muts) {
+        if (mutation.target instanceof Element) {
+          const card = mutation.target.closest(postSelector);
+          if (card) dirtyCards.add(card);
+        }
+      }
       if (!linkedFrame) linkedFrame = requestAnimationFrame(reconcileLinkedIn);
       return;
     }
@@ -1519,7 +1559,7 @@
   });
 
   async function refreshAiEnabled() {
-    if (!isExtAlive() || linkedin) return;
+    if (!isExtAlive()) return;
     try {
       /** @type {BonsaiConfig} */
       const cfg = await chrome.runtime.sendMessage({ type: "bonsai:getConfig" });

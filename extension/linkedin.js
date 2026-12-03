@@ -12,7 +12,7 @@
     for (const script of document.scripts) {
       if (scanned.has(script) || !script.textContent) continue;
       scanned.add(script);
-      const pattern = /"duplicateDetection":\{"dedupeId":"(urn:li:(?:activity|ugcPost):\d+)","semanticId":"([\w-]+)"/g;
+      const pattern = /"duplicateDetection":\{"dedupeId":"((?:urn:li:(?:activity|ugcPost|share):)?\d+)","semanticId":"([\w-]+)"/g;
       for (const match of script.textContent.matchAll(pattern)) identities.set(match[2], match[1]);
     }
   }
@@ -67,8 +67,9 @@
     const rawTime = scope.querySelector('time[datetime]')?.getAttribute('datetime');
     const tweetedAt = rawTime && !Number.isNaN(Date.parse(rawTime)) ? new Date(rawTime).toISOString() : null;
     return {
-      postId: urn ? `linkedin_${urn.replace('urn:li:', '').replace(':', '_')}` : null,
-      permalink: urn ? `https://www.linkedin.com/feed/update/${urn}/` : null,
+      postId: urn ? `linkedin_${urn.replace('urn:li:', '').replace(':', '_')}`
+        : key && /^[\w-]{43}$/.test(key) ? `linkedin_key_${key}` : null,
+      permalink: urn?.startsWith('urn:li:') ? `https://www.linkedin.com/feed/update/${urn}/` : null,
       content: content.trim(), authorName, authorHandle, tweetedAt,
       hasMedia: mediaTypes.length > 0, mediaTypes, repostedBy: null,
       quoted: null, thumbnailUrl: video?.getAttribute('poster') || photos[0]?.src || null,

@@ -1,11 +1,30 @@
 // @ts-check
-/* global chrome, document */
+/* global chrome, document, getComputedStyle */
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import puppeteer from 'puppeteer';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 const ext = resolve('extension');
 const version = JSON.parse(readFileSync('package.json','utf8')).version;
+const server = createServer(async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', '*');
+  res.setHeader('Content-Type', 'application/json');
+  if (req.method === 'OPTIONS') { res.end(); return; }
+  let raw = '';
+  for await (const chunk of req) raw += chunk;
+  const body = raw ? JSON.parse(raw) : {};
+  if (req.url === '/filter') res.end(JSON.stringify({decisions: body.posts.map(/** @param {{postId:string,isPromoted:boolean}} p */ p => ({postId:p.postId,hide:body.filters.hideAds && p.isPromoted,reason:'ad'}))}));
+  else if (req.url === '/detect') {
+    await new Promise(r => setTimeout(r, 250));
+    res.end(JSON.stringify({results:body.items.map(/** @param {{post_id:string}} p */ p => ({post_id:p.post_id,label:'AI',confidence:0.85}))}));
+  } else res.end(JSON.stringify({ok:true,items:[]}));
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(undefined)));
+const address = server.address();
+assert(address && typeof address !== 'string');
+const api = `http://127.0.0.1:${address.port}`;
 const browser = await puppeteer.launch({headless:true,args:[`--disable-extensions-except=${ext}`,`--load-extension=${ext}`]});
 try {
   const target = await browser.waitForTarget(t => t.type() === 'service_worker');
@@ -17,7 +36,7 @@ try {
   /** @type {string[]} */
   const errors = [];
   const page = await browser.newPage();
-  page.on('pageerror', e => errors.push(String(e)));
+  page.on('pageerror', e => { errors.push(String(e)); console.error(e); });
   page.on('console', m => { if(m.type()==='error') errors.push(m.text()); });
   await page.setRequestInterception(true);
   page.on('request', req => {
@@ -29,6 +48,7 @@ try {
     void req.respond({status:200,contentType:'text/html',body:`<!doctype html><html><body>${body}</body></html>`});
   });
   for (const host of ['https://x.com/home','https://www.linkedin.com/feed/']) {
+    await page.bringToFront();
     await page.goto(host);
     await page.waitForSelector('.bonsai-thumb--yes');
     assert.equal(await page.$$eval('.bonsai-header', es => es.length),1);
@@ -65,6 +85,24 @@ try {
       return !/** @type {string[]} */ (data.bonsaiPendingDeletes || []).includes(postId);
     }, {}, id);
     if(host.includes('linkedin')) {
+      await worker.evaluate(async api => {
+        await chrome.storage.local.set({bonsaiConfig:{apiBaseUrl:api,detectorBaseUrl:api,experimentalAiDetector:true},bonsaiUser:{sub:'fixture',email:'fixture@example.org',token:'fixture'},bonsaiFilters:{hideAds:true,mutedWords:['fixture']}});
+      }, api);
+      await page.waitForSelector('.bonsai-ai-tag--ai');
+      assert.equal(await page.$eval('.bonsai-ai-tag--ai', el => el.textContent), 'AI: 85%');
+      await page.evaluate(() => {
+        const label = document.createElement('p'); label.textContent = 'Promoted';
+        document.querySelector('[componentkey]')?.prepend(label);
+      });
+      await page.waitForSelector('.bonsai-hidden');
+      assert.equal(await page.$eval('.bonsai-hidden', el => getComputedStyle(el).display !== 'none'), true);
+      await page.click('.bonsai-hidden__show');
+      await page.waitForSelector('.bonsai-thumb--yes', {visible:true});
+      await worker.evaluate(async () => {
+        const store = await chrome.storage.local.get('bonsaiConfig');
+        await chrome.storage.local.set({bonsaiConfig:{.../** @type {BonsaiConfig} */ (store.bonsaiConfig),experimentalAiDetector:false},bonsaiFilters:{hideAds:false,mutedWords:[]}});
+      });
+      await page.waitForFunction(() => !document.querySelector('.bonsai-ai-tag'));
       await page.reload();
       await page.waitForSelector('.bonsai-thumb--yes.is-active');
       await page.evaluate(() => {
@@ -78,4 +116,4 @@ try {
   assert.deepEqual(ids.sort(), ['123','linkedin_ugcPost_123'].sort());
   assert.deepEqual(errors,[]);
   console.log('Feed rating: X + LinkedIn save, identity isolation, restoration and recycled-card checks passed.');
-} finally { await browser.close(); }
+} finally { await browser.close(); server.close(); }

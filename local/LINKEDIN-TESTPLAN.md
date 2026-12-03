@@ -138,3 +138,11 @@ Mark a check complete only after observing its expected result. Record N/A with 
 - [ ] Manifest permissions and store/privacy disclosures match implemented behavior.
 - [ ] Raw LinkedIn page source/personal feed content is absent from committed test artifacts.
 - [ ] All failures have a recorded resolution or explicit outstanding status; no unchecked case is represented as passed.
+
+## Verification record · v1.5.0 · 2026-12-03
+
+The full npm check passed, including unpacked Chromium tests for both sites. Fixtures verified changing, removing and re-rating posts, LinkedIn author/media/article capture, stored selection after reload, ad collapse and Show, and enabling/disabling detector labels. Filtering and detection in the automated check used local test services.
+
+In the signed-in LinkedIn test profile, the progress panel displayed v1.5.0. The rendered feed grew from three to eight cards, each with one rating header. After scrolling 3,000 pixels it retained eight controls. Four confidence labels and two ad placeholders appeared. Activating Show on an Ad placeholder restored its post and rating controls.
+
+Live X, Safari layout, offline recovery with real accounts, and the remaining manual scenarios are pending. The live LinkedIn check left existing ratings untouched.

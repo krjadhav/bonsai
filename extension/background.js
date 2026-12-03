@@ -765,7 +765,7 @@ async function getFilters() {
  * @param {Array<{ postId: string, content?: string | null, authorName?: string | null, authorHandle?: string | null, isPromoted?: boolean }>} posts
  * @returns {Promise<{ decisions: Array<{ postId: string, hide: boolean, reason?: string | null }> } | { skipped: true, reason: string }>}
  */
-async function filterPosts(posts) {
+async function filterPosts(posts, adsOnly = false) {
   if (!Array.isArray(posts) || posts.length === 0) {
     return { decisions: [] };
   }
@@ -784,7 +784,7 @@ async function filterPosts(posts) {
         "Content-Type": "application/json",
         Authorization: "Bearer " + user.token,
       },
-      body: JSON.stringify({ posts, filters }),
+      body: JSON.stringify({ posts, filters: adsOnly ? { ...filters, mutedWords: [] } : filters }),
     });
     if (res.status === 401) {
       await markAuthStale();
@@ -907,7 +907,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: true });
           break;
         case "bonsai:filter":
-          sendResponse(await filterPosts(msg.posts));
+          sendResponse(await filterPosts(msg.posts, Boolean(msg.adsOnly)));
           break;
         case "bonsai:detect":
           sendResponse(await detectPosts(msg.items));

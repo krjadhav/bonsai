@@ -104,13 +104,13 @@ Root AGENTS.md and .local/AGENTS.md were read. There is currently no local/AGENT
 
 ## Completion tracking
 
-- [ ] 1. Rate posts
-- [ ] 2. Change/remove ratings
-- [ ] 3. Rated-post details
-- [ ] 4. Media/article context
-- [ ] 5. Hide ads
-- [ ] 6. Experimental AI detection
-- [ ] 7. Hidden posts
+- [x] 1. Rate posts
+- [x] 2. Change/remove ratings
+- [x] 3. Rated-post details
+- [x] 4. Media/article context
+- [x] 5. Hide ads
+- [x] 6. Experimental AI detection
+- [x] 7. Hidden posts
 - [ ] Global regression checklist completed
 
 Use LINKEDIN-TESTPLAN.md for manual acceptance and test records.

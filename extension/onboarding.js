@@ -220,7 +220,8 @@
     if (signedIn && onboarded) {
       // Already fully set up — jump straight to X. Guards against reopening
       // the onboarding tab after setup.
-      await chrome.tabs.update({ url: "https://x.com/home" }).catch(() => {});
+      const tab = await chrome.tabs.getCurrent();
+      if (tab?.id !== undefined) await chrome.tabs.update(tab.id, { url: "https://x.com/home" }).catch(() => {});
       return;
     }
 
