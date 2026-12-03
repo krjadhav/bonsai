@@ -15,7 +15,7 @@ const server = createServer(async (req, res) => {
   let raw = '';
   for await (const chunk of req) raw += chunk;
   const body = raw ? JSON.parse(raw) : {};
-  if (req.url === '/filter') res.end(JSON.stringify({decisions: body.posts.map(/** @param {{postId:string,isPromoted:boolean}} p */ p => ({postId:p.postId,hide:body.filters.hideAds && p.isPromoted,reason:'ad'}))}));
+  if (req.url === '/filter') res.end(JSON.stringify({decisions: body.posts.map(/** @param {{postId:string,isPromoted:boolean}} p */ p => ({postId:p.postId,hide:(body.filters.hideAds && p.isPromoted) || body.filters.mutedWords.includes('fixture post'),reason:p.isPromoted?'ad':'muted:fixture post'}))}));
   else if (req.url === '/detect') {
     await new Promise(r => setTimeout(r, 250));
     res.end(JSON.stringify({results:body.items.map(/** @param {{post_id:string}} p */ p => ({post_id:p.post_id,label:'AI',confidence:0.85}))}));
@@ -43,7 +43,7 @@ try {
     if (!req.isNavigationRequest()) { void req.respond({status:204,body:""}); return; }
     const linked = req.url().includes('linkedin.com');
     const body = linked
-      ? `<div data-testid="mainFeed"><div role="listitem">Suggested people</div><div role="listitem" componentkey="update-card-focusfixtureFeedType_MAIN_FEED_RELEVANCE"><a href="https://www.linkedin.com/in/fixture/"><p>Fixture Author</p></a><time datetime="2026-12-01T12:00:00Z"></time><span data-testid="expandable-text-box">Fixture post</span><video poster="https://example.org/poster.png"></video><a href="https://example.org/article"><h3>Article title</h3></a><button id="native">Like</button></div></div><script type="application/json">{"duplicateDetection":{"dedupeId":"urn:li:ugcPost:123","semanticId":"fixture"}}</script>`
+      ? `<div data-testid="mainFeed"><div role="listitem">Suggested people</div><div role="listitem" componentkey="update-card-focusfixtureFeedType_MAIN_FEED_RELEVANCE"><div><a href="/in/reposter/"><p>Another Person</p></a> likes this</div><a href="https://www.linkedin.com/in/fixture/"><p><span>Fixture Author</span></p></a><time datetime="2026-12-01T12:00:00Z"></time><span data-testid="expandable-text-box">Fixture post</span><video poster="https://example.org/poster.png"></video><a href="https://example.org/article"><h3>Article title</h3></a><button id="native">Like</button></div></div><script type="application/json">{"duplicateDetection":{"dedupeId":"urn:li:ugcPost:123","semanticId":"fixture"}}</script>`
       : `<div><article role="article"><div data-testid="User-Name">Test @test</div><a href="/test/status/123"><time datetime="2026-12-02T00:00:00Z">Today</time></a><div data-testid="tweetText">X fixture</div><div role="group"></div></article></div>`;
     void req.respond({status:200,contentType:'text/html',body:`<!doctype html><html><body>${body}</body></html>`});
   });
@@ -69,11 +69,24 @@ try {
       assert.match(capture?.content || '', /Article title/);
       assert.match(capture?.content || '', /https:\/\/example.org\/article/);
     }
+    if (host.includes('linkedin')) {
+      await page.evaluate(() => {
+        const photo = document.createElement('img');
+        photo.src = 'https://example.org/post-image.jpg';
+        document.querySelector('video')?.replaceWith(photo);
+      });
+    }
     await page.click('.bonsai-thumb--no');
     await worker.waitForFunction(async postId => {
       const data = await chrome.storage.local.get('bonsaiCaptures');
       return /** @type {BonsaiCapture[]} */ (data.bonsaiCaptures).some(c => c.postId === postId && c.decision === 'no');
     }, {}, id);
+    if (host.includes('linkedin')) {
+      const records = await worker.evaluate(async () => /** @type {BonsaiCapture[]} */ ((await chrome.storage.local.get('bonsaiCaptures')).bonsaiCaptures));
+      const photo = records.find(c => c.postId === id);
+      assert.deepEqual(photo?.mediaTypes, ['image']);
+      assert.equal(photo?.thumbnailUrl, 'https://example.org/post-image.jpg');
+    }
     await page.click('.bonsai-footer__remove');
     await worker.waitForFunction(async postId => {
       const data = await chrome.storage.local.get('bonsaiCaptures');
@@ -88,7 +101,12 @@ try {
       await worker.evaluate(async api => {
         await chrome.storage.local.set({bonsaiConfig:{apiBaseUrl:api,detectorBaseUrl:api,experimentalAiDetector:true},bonsaiUser:{sub:'fixture',email:'fixture@example.org',token:'fixture'},bonsaiFilters:{hideAds:true,mutedWords:['fixture']}});
       }, api);
-      await page.waitForSelector('.bonsai-ai-tag--ai');
+      await page.waitForSelector('a[href$="/in/fixture/"] p .bonsai-ai-tag--ai');
+      assert.equal(await page.$('a[href$="/reposter/"] .bonsai-ai-tag'), null);
+      await worker.evaluate(() => chrome.storage.local.set({bonsaiFilters:{hideAds:true,mutedWords:['fixture post']}}));
+      await page.waitForSelector('[data-bonsai-hidden-reason="muted:fixture post"]');
+      await worker.evaluate(() => chrome.storage.local.set({bonsaiFilters:{hideAds:true,mutedWords:[]}}));
+      await page.waitForFunction(() => !document.querySelector('.bonsai-hidden'));
       assert.equal(await page.$eval('.bonsai-ai-tag--ai', el => el.textContent), 'AI: 85%');
       await page.evaluate(() => {
         const label = document.createElement('p'); label.textContent = 'Promoted';

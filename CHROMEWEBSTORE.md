@@ -6,9 +6,9 @@ Last Updated: 2026-12-03
 
 Name: Bonsai: Feed Filter
 
-Short description: Rate posts, hide sponsored content and see experimental AI labels on X and LinkedIn. Mute words on X.
+Short description: Rate posts, hide sponsored content and see experimental AI labels on X and LinkedIn. Mute words and phrases on both feeds.
 
-Detailed description: Mark posts More like this or Less like this and keep your ratings with your Bonsai account. Track combined rating progress across X and LinkedIn. On X, hide ads and muted words, reveal hidden posts, and optionally view experimental AI/Human confidence labels. On LinkedIn, rate feed posts, hide sponsored cards, reveal them with Show, and view optional AI confidence labels. Ratings do not yet train a personalized filter.
+Detailed description: Mark posts More like this or Less like this and keep your ratings with your Bonsai account. Track combined rating progress across X and LinkedIn. On X, hide ads and muted words, reveal hidden posts, and optionally view experimental AI/Human confidence labels. On LinkedIn, rate feed posts, hide sponsored cards and muted words or phrases, reveal them with Show, and view optional AI confidence labels. Ratings do not yet train a personalized filter.
 
 Category: Productivity (proposed). Primary language: English.
 Single purpose: Help users rate and filter their social feeds.
@@ -50,6 +50,7 @@ Visibility, regions, publisher name, contact email, support URL, and homepage: p
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 1.6.0 | 2026-12-03 | LinkedIn word and phrase muting, original-author badge placement and video preview capture. | Draft |
 | 1.5.0 | 2026-12-03 | LinkedIn ad filtering, Show controls and experimental AI labels. | Draft |
 | 1.4.0 | 2026-12-02 | LinkedIn author, timestamp, media previews and article-card capture. | Draft; not submitted |
 | 1.3.1 | 2026-12-02 | Serialize shared rating changes and removals across tabs. | Draft; not submitted |

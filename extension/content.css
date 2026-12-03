@@ -580,3 +580,8 @@
 }
 
 .bonsai-version { margin-left: auto; font-size: 10px; white-space: nowrap; }
+
+[data-testid="mainFeed"] p .bonsai-ai-tag {
+  margin-inline-start: 0.4em;
+  vertical-align: baseline;
+}

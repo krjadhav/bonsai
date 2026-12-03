@@ -19,11 +19,22 @@
   /** @param {HTMLElement} article */
   function authorElement(article) {
     const body = article.querySelector('[data-testid="expandable-text-box"]');
-    return /** @type {HTMLElement | null} */ (Array.from(article.querySelectorAll('a[href*="/in/"], a[href*="/company/"]')).find(a =>
-      !a.closest('.bonsai-header, .bonsai-footer') && !body?.contains(a) &&
-      (!body || Boolean(a.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING)) &&
-      Boolean(a.querySelector('p')?.textContent?.trim() || a.textContent?.trim())
-    ) || null);
+    // A social-context link ("A likes this") precedes the actual byline.
+    // The byline contains the name in a paragraph, unlike the overlay link.
+    const links = Array.from(article.querySelectorAll('a[href*="/in/"], a[href*="/company/"]'));
+    const candidates = links.filter(a => a.querySelector('p') && !a.closest('[data-testid="expandable-text-box"]') &&
+      (!body || Boolean(a.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    const menuName = article.querySelector('button[aria-label^="Open control menu for post by "]')
+      ?.getAttribute('aria-label')?.replace('Open control menu for post by ', '');
+    const match = candidates.find(a => nameText(a) === menuName);
+    return /** @type {HTMLElement | null} */ (match || candidates.at(-1) || null);
+  }
+  /** @param {Element} link */
+  function nameText(link) {
+    const copy = link.querySelector('p')?.cloneNode(true);
+    if (!(copy instanceof Element)) return null;
+    copy.querySelectorAll('.bonsai-ai-tag').forEach(tag => tag.remove());
+    return copy.textContent.trim() || null;
   }
   /** @param {HTMLElement} article */
   function flags(article) {
@@ -42,7 +53,7 @@
     const urn = key ? identities.get(key) : undefined;
     const text = /** @type {HTMLElement | null} */ (article.querySelector('[data-testid="expandable-text-box"]'));
     const author = authorElement(article);
-    const authorName = author?.querySelector('p')?.textContent?.trim() || author?.textContent?.trim() || null;
+    const authorName = author ? nameText(author) : null;
     const authorHandle = author?.getAttribute('href') || null;
     // Exclude comment/reply UI and our controls before scanning attachments.
     const scope = /** @type {HTMLElement} */ (article.cloneNode(true));
@@ -72,7 +83,7 @@
       permalink: urn?.startsWith('urn:li:') ? `https://www.linkedin.com/feed/update/${urn}/` : null,
       content: content.trim(), authorName, authorHandle, tweetedAt,
       hasMedia: mediaTypes.length > 0, mediaTypes, repostedBy: null,
-      quoted: null, thumbnailUrl: video?.getAttribute('poster') || photos[0]?.src || null,
+      quoted: null, thumbnailUrl: video?.poster || scope.querySelector('.vjs-poster img, [data-vjs-player] img')?.getAttribute('src') || photos[0]?.src || null,
       isPromoted: flags(article).promoted,
       capturedAt: new Date().toISOString(), decision: null,
     };

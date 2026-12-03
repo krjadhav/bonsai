@@ -870,7 +870,10 @@
    * @param {HTMLElement} tag
    */
   function mountAiTag(userEl, tag) {
-    if (linkedin) { userEl.parentElement?.appendChild(tag); return; }
+    if (linkedin) {
+      userEl.querySelector('p')?.appendChild(tag);
+      return;
+    }
     const rows = userEl.querySelectorAll("div");
     for (let i = rows.length - 1; i >= 0; i--) {
       const row = /** @type {HTMLElement} */ (rows[i]);
@@ -1039,7 +1042,7 @@
     /** @type {{ decisions?: Array<{ postId: string, hide: boolean, reason?: string | null }>, skipped?: true }} */
     let res;
     try {
-      res = await chrome.runtime.sendMessage({ type: "bonsai:filter", posts, adsOnly: Boolean(linkedin) });
+      res = await chrome.runtime.sendMessage({ type: "bonsai:filter", posts });
     } catch (e) {
       if (!isExtAlive()) teardownOnInvalidation();
       else console.warn("bonsai filter message failed", e);

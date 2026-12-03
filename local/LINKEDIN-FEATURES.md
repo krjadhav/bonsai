@@ -80,7 +80,7 @@ Root AGENTS.md and .local/AGENTS.md were read. There is currently no local/AGENT
 - One onboarding completion state and one first-use coach dismissal state. Necessary copy/destination changes may mention both sites, without a second tour.
 - Combined Yes/No progress, league thresholds, totals popover, and backend totals for X plus LinkedIn.
 - Shared capture store, durable save/delete queues, retry behavior, hydration, and deduplication.
-- Existing X muted-word filtering remains supported. Adding LinkedIn muted-word filtering is deferred because it was not included in the selected increments.
+- As of v1.6.0, muted words and phrases apply to both X and LinkedIn through the shared popup settings.
 
 ## Supporting work
 

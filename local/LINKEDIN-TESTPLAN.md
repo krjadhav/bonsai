@@ -146,3 +146,11 @@ The full npm check passed, including unpacked Chromium tests for both sites. Fix
 In the signed-in LinkedIn test profile, the progress panel displayed v1.5.0. The rendered feed grew from three to eight cards, each with one rating header. After scrolling 3,000 pixels it retained eight controls. Four confidence labels and two ad placeholders appeared. Activating Show on an Ad placeholder restored its post and rating controls.
 
 Live X, Safari layout, offline recovery with real accounts, and the remaining manual scenarios are pending. The live LinkedIn check left existing ratings untouched.
+
+## v1.6.0 follow-up
+
+- [ ] In the popup, mute a phrase from a LinkedIn post, confirm the reason on the collapsed row, and remove the phrase to restore it.
+- [ ] On a liked or reposted card, check both the loading and completed badges beside the original author at your preferred zoom.
+- [ ] Rate a photo and a video with a visible poster. Inspect each saved thumbnail URL and confirm it opens the corresponding preview.
+
+Automated Chromium fixtures verified saved photo and video poster URLs, original-author badge placement, and hiding/revealing a phrase match. Three visible author badges on the signed-in LinkedIn feed showed no bounding-box overlap with the author text.
