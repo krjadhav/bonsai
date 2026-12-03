@@ -3,7 +3,13 @@
 // post URNs in its serialized duplicate-detection metadata. Read data only;
 // never execute the page's scripts or guess identity from author/text.
 (() => {
-  const selector = '[data-testid="mainFeed"] [role="listitem"][componentkey^="update-card-focus"]';
+  const commentSelector = '[componentkey^="CommentComponentReference_urn:li:comment:"]';
+  const postSelector = '[data-testid="mainFeed"] [role="listitem"][componentkey^="update-card-focus"]';
+  const selector = postSelector + ', ' + postSelector + ' ' + commentSelector;
+  /** @param {HTMLElement} item */
+  function bodyElement(item) {
+    return /** @type {HTMLElement | undefined} */ (Array.from(item.querySelectorAll('[data-testid="expandable-text-box"]')).find(el => el.closest(selector) === item));
+  }
   /** @type {Map<string, string>} */
   const identities = new Map();
   /** @type {WeakSet<HTMLScriptElement>} */
@@ -18,11 +24,11 @@
   }
   /** @param {HTMLElement} article */
   function authorElement(article) {
-    const body = article.querySelector('[data-testid="expandable-text-box"]');
+    const body = bodyElement(article);
     // A social-context link ("A likes this") precedes the actual byline.
     // The byline contains the name in a paragraph, unlike the overlay link.
     const links = Array.from(article.querySelectorAll('a[href*="/in/"], a[href*="/company/"]'));
-    const candidates = links.filter(a => a.querySelector('p') && !a.closest('[data-testid="expandable-text-box"]') &&
+    const candidates = links.filter(a => a.closest(selector) === article && a.querySelector('p') && !a.closest('[data-testid="expandable-text-box"]') &&
       (!body || Boolean(a.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING)));
     const menuName = article.querySelector('button[aria-label^="Open control menu for post by "]')
       ?.getAttribute('aria-label')?.replace('Open control menu for post by ', '');
@@ -38,7 +44,7 @@
   }
   /** @param {HTMLElement} article */
   function flags(article) {
-    const body = article.querySelector('[data-testid="expandable-text-box"]');
+    const body = bodyElement(article);
     const promoted = Array.from(article.querySelectorAll('p, span')).some(el =>
       /^(Promoted|Sponsored)$/i.test((el.textContent || '').trim()) &&
       !el.closest('.bonsai-header, .bonsai-footer, [data-testid="expandable-text-box"]') &&
@@ -51,13 +57,15 @@
     refreshIdentities();
     const key = (article.getAttribute('componentkey') || '').match(/^update-card-focus([\w-]+)FeedType_MAIN_FEED_RELEVANCE$/)?.[1];
     const urn = key ? identities.get(key) : undefined;
-    const text = /** @type {HTMLElement | null} */ (article.querySelector('[data-testid="expandable-text-box"]'));
+    const comment = article.getAttribute('componentkey')?.match(/^CommentComponentReference_(urn:li:comment:\((activity|ugcPost|share):(\d+),(\d+)\))$/);
+    const text = bodyElement(article);
     const author = authorElement(article);
     const authorName = author ? nameText(author) : null;
     const authorHandle = author?.getAttribute('href') || null;
     // Exclude comment/reply UI and our controls before scanning attachments.
     const scope = /** @type {HTMLElement} */ (article.cloneNode(true));
     scope.querySelectorAll('[componentkey^="afterSubmission"], [class^="bonsai-"], [data-testid*="comment"]').forEach(el => el.remove());
+    scope.querySelectorAll(commentSelector).forEach(el => el.remove());
     const video = /** @type {HTMLVideoElement | null} */ (scope.querySelector('video'));
     const hasVideo = Boolean(video || scope.querySelector('[data-vjs-player], button[aria-label="Play video"]'));
     const photos = Array.from(scope.querySelectorAll('img')).filter(img =>
@@ -78,9 +86,9 @@
     const rawTime = scope.querySelector('time[datetime]')?.getAttribute('datetime');
     const tweetedAt = rawTime && !Number.isNaN(Date.parse(rawTime)) ? new Date(rawTime).toISOString() : null;
     return {
-      postId: urn ? `linkedin_${urn.replace('urn:li:', '').replace(':', '_')}`
+      postId: comment ? `linkedin_comment_${comment[4]}` : urn ? `linkedin_${urn.replace('urn:li:', '').replace(':', '_')}`
         : key && /^[\w-]{43}$/.test(key) ? `linkedin_key_${key}` : null,
-      permalink: urn?.startsWith('urn:li:') ? `https://www.linkedin.com/feed/update/${urn}/` : null,
+      permalink: comment ? `https://www.linkedin.com/feed/update/urn:li:${comment[2]}:${comment[3]}/?commentUrn=${encodeURIComponent(comment[1])}` : urn?.startsWith('urn:li:') ? `https://www.linkedin.com/feed/update/${urn}/` : null,
       content: content.trim(), authorName, authorHandle, tweetedAt,
       hasMedia: mediaTypes.length > 0, mediaTypes, repostedBy: null,
       quoted: null, thumbnailUrl: video?.poster || scope.querySelector('.vjs-poster img, [data-vjs-player] img')?.getAttribute('src') || photos[0]?.src || null,

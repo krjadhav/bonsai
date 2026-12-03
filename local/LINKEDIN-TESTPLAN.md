@@ -154,3 +154,9 @@ Live X, Safari layout, offline recovery with real accounts, and the remaining ma
 - [ ] Rate a photo and a video with a visible poster. Inspect each saved thumbnail URL and confirm it opens the corresponding preview.
 
 Automated Chromium fixtures verified saved photo and video poster URLs, original-author badge placement, and hiding/revealing a phrase match. Three visible author badges on the signed-in LinkedIn feed showed no bounding-box overlap with the author text.
+
+## v1.7.0 follow-up
+
+- [ ] Check the loading and completed badge after the original author's connection degree and native icons. Also check an author with no connection degree displayed.
+- [ ] Expand comments, rate a comment and its parent differently, change the comment rating, reload, and remove the comment rating. Verify the parent's selection throughout.
+- [ ] Expand replies and verify independent controls for replies with comment identities.

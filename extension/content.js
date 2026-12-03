@@ -627,10 +627,11 @@
 
     const header = document.createElement("div");
     header.className = "bonsai-header";
+    const isComment = payload.postId.startsWith("linkedin_comment_");
     header.dataset.state = "pending";
     header.innerHTML = `
-      <span class="bonsai-header__title">Rate to teach Bonsai</span>
-      <div class="bonsai-thumbs" role="group" aria-label="Rate this post">
+      <span class="bonsai-header__title">${isComment ? 'Rate this comment' : 'Rate to teach Bonsai'}</span>
+      <div class="bonsai-thumbs" role="group" aria-label="Rate this ${isComment ? 'comment' : 'post'}">
         <button type="button" class="bonsai-thumb bonsai-thumb--yes" aria-label="More like this" title="More like this">
           ${ICON_CHECK}${ICON_THUMB_UP}
         </button>
@@ -793,7 +794,7 @@
 
   /** @param {string} postId */
   function maybeAttachAiTag(postId) {
-    if (!aiEnabled) return;
+    if (!aiEnabled || postId.startsWith("linkedin_comment_")) return;
     const t = tracked.get(postId);
     if (!t) return;
     // Skip tweets with no classifiable text (media-only, pure link cards).
@@ -871,7 +872,10 @@
    */
   function mountAiTag(userEl, tag) {
     if (linkedin) {
-      userEl.querySelector('p')?.appendChild(tag);
+      const name = userEl.querySelector('p');
+      const byline = name?.closest('[aria-label]');
+      const last = byline?.querySelectorAll('p');
+      (last?.length ? last[last.length - 1] : name)?.appendChild(tag);
       return;
     }
     const rows = userEl.querySelectorAll("div");
@@ -1002,6 +1006,7 @@
   // --------------------------------------------------------------------------
   /** @param {string} postId */
   function queueForFilter(postId) {
+    if (postId.startsWith("linkedin_comment_")) return;
     filterQueue.add(postId);
     if (filterTimer !== null) return;
     filterTimer = setTimeout(flushFilterQueue, FILTER_DEBOUNCE_MS);
@@ -1144,7 +1149,7 @@
   // screen, same debounce as the scroll path.
   function requeueAll() {
     filterGeneration++;
-    for (const id of tracked.keys()) filterQueue.add(id);
+    for (const id of tracked.keys()) queueForFilter(id);
     if (filterTimer !== null) return;
     filterTimer = setTimeout(flushFilterQueue, FILTER_DEBOUNCE_MS);
   }

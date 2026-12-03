@@ -43,7 +43,7 @@ try {
     if (!req.isNavigationRequest()) { void req.respond({status:204,body:""}); return; }
     const linked = req.url().includes('linkedin.com');
     const body = linked
-      ? `<div data-testid="mainFeed"><div role="listitem">Suggested people</div><div role="listitem" componentkey="update-card-focusfixtureFeedType_MAIN_FEED_RELEVANCE"><div><a href="/in/reposter/"><p>Another Person</p></a> likes this</div><a href="https://www.linkedin.com/in/fixture/"><p><span>Fixture Author</span></p></a><time datetime="2026-12-01T12:00:00Z"></time><span data-testid="expandable-text-box">Fixture post</span><video poster="https://example.org/poster.png"></video><a href="https://example.org/article"><h3>Article title</h3></a><button id="native">Like</button></div></div><script type="application/json">{"duplicateDetection":{"dedupeId":"urn:li:ugcPost:123","semanticId":"fixture"}}</script>`
+      ? `<div data-testid="mainFeed"><div role="listitem">Suggested people</div><div role="listitem" componentkey="update-card-focusfixtureFeedType_MAIN_FEED_RELEVANCE"><div><a href="/in/reposter/"><p>Another Person</p></a> likes this</div><a href="https://www.linkedin.com/in/fixture/"><div aria-label="Fixture Author Premium Profile 1st"><p><span>Fixture Author</span></p><p>• 1st</p></div></a><time datetime="2026-12-01T12:00:00Z"></time><span data-testid="expandable-text-box">Fixture post</span><video poster="https://example.org/poster.png"></video><a href="https://example.org/article"><h3>Article title</h3></a><button id="native">Like</button></div></div><script type="application/json">{"duplicateDetection":{"dedupeId":"urn:li:ugcPost:123","semanticId":"fixture"}}</script>`
       : `<div><article role="article"><div data-testid="User-Name">Test @test</div><a href="/test/status/123"><time datetime="2026-12-02T00:00:00Z">Today</time></a><div data-testid="tweetText">X fixture</div><div role="group"></div></article></div>`;
     void req.respond({status:200,contentType:'text/html',body:`<!doctype html><html><body>${body}</body></html>`});
   });
@@ -101,7 +101,22 @@ try {
       await worker.evaluate(async api => {
         await chrome.storage.local.set({bonsaiConfig:{apiBaseUrl:api,detectorBaseUrl:api,experimentalAiDetector:true},bonsaiUser:{sub:'fixture',email:'fixture@example.org',token:'fixture'},bonsaiFilters:{hideAds:true,mutedWords:['fixture']}});
       }, api);
-      await page.waitForSelector('a[href$="/in/fixture/"] p .bonsai-ai-tag--ai');
+      await page.evaluate(() => {
+        const comment = document.createElement('div');
+        comment.setAttribute('componentkey','CommentComponentReference_urn:li:comment:(activity:123,456)');
+        comment.innerHTML = '<a href="/in/commenter/"><p>Comment Author</p></a><span data-testid="expandable-text-box">Comment text</span>';
+        document.querySelector('[componentkey]')?.appendChild(comment);
+      });
+      const commentSelector = '[componentkey^="CommentComponentReference_"]';
+      await page.waitForSelector(commentSelector + ' .bonsai-thumb--no');
+      await page.click(commentSelector + ' .bonsai-thumb--no');
+      await worker.waitForFunction(async () => {
+        const records = /** @type {BonsaiCapture[]} */ ((await chrome.storage.local.get('bonsaiCaptures')).bonsaiCaptures);
+        return records.some(c => c.postId === 'linkedin_comment_456' && c.content === 'Comment text' && c.authorName === 'Comment Author' && c.decision === 'no') &&
+          records.some(c => c.postId === 'linkedin_ugcPost_123' && c.decision === 'yes');
+      });
+      await page.click(commentSelector + ' .bonsai-footer__remove');
+      await page.waitForSelector('a[href$="/in/fixture/"] p:last-child .bonsai-ai-tag--ai');
       assert.equal(await page.$('a[href$="/reposter/"] .bonsai-ai-tag'), null);
       await worker.evaluate(() => chrome.storage.local.set({bonsaiFilters:{hideAds:true,mutedWords:['fixture post']}}));
       await page.waitForSelector('[data-bonsai-hidden-reason="muted:fixture post"]');
