@@ -5,7 +5,42 @@
 (() => {
   const commentSelector = '[componentkey^="CommentComponentReference_urn:li:comment:"]';
   const postSelector = '[data-testid="mainFeed"] [role="listitem"][componentkey^="update-card-focus"]';
-  const selector = postSelector + ', ' + postSelector + ' ' + commentSelector;
+  const notificationSelector = 'main [data-testid="lazy-column"] > div:has(a[aria-labelledby])';
+  const selector = [postSelector, postSelector + ' ' + commentSelector, notificationSelector].join(', ');
+  /** @type {WeakMap<Element, {signature:string, id:string | null}>} */
+  const notificationIds = new WeakMap();
+
+  /** @param {HTMLElement} row @returns {BonsaiCapture} */
+  function notificationCapture(row) {
+    const link = /** @type {HTMLAnchorElement | null} */ (row.querySelector('a[href][aria-labelledby]'));
+    const label = document.getElementById(link?.getAttribute('aria-labelledby') || '');
+    const content = label && row.contains(label) ? label.textContent.trim() : '';
+    let permalink = null;
+    let id = null;
+    if (/^\/notifications(?:\/|$)/.test(location.pathname) && link && content) {
+      const url = new URL(link.href);
+      for (const key of [...url.searchParams.keys()]) {
+        if (/^(?:trk.*|trackingId|origin|utm_.*)$/i.test(key)) url.searchParams.delete(key);
+      }
+      url.searchParams.sort();
+      permalink = url.href;
+      const signature = JSON.stringify([permalink, content.replace(/\s+/g, ' ')]);
+      const cached = notificationIds.get(row);
+      if (cached?.signature === signature) id = cached.id;
+      else {
+        const pending = {signature, id: /** @type {string | null} */ (null)};
+        notificationIds.set(row, pending);
+        void crypto.subtle.digest('SHA-256', new TextEncoder().encode(signature)).then(bytes => {
+          if (notificationIds.get(row) !== pending) return;
+          pending.id = 'linkedin_notice_' + Array.from(new Uint8Array(bytes).slice(0, 20), n => n.toString(16).padStart(2, '0')).join('');
+          row.toggleAttribute('data-bonsai-notice-ready');
+        });
+      }
+    }
+    return {postId:id, permalink, content, authorName:null, authorHandle:null,
+      tweetedAt:null, hasMedia:false, mediaTypes:[], thumbnailUrl:null, quoted:null,
+      repostedBy:null, capturedAt:new Date().toISOString(), decision:null};
+  }
   /** @param {HTMLElement} item */
   function bodyElement(item) {
     return /** @type {HTMLElement | undefined} */ (Array.from(item.querySelectorAll('[data-testid="expandable-text-box"]')).find(el => el.closest(selector) === item));
@@ -54,6 +89,7 @@
   }
   /** @param {HTMLElement} article @returns {BonsaiCapture} */
   function extract(article) {
+    if (article.matches(notificationSelector)) return notificationCapture(article);
     refreshIdentities();
     const key = (article.getAttribute('componentkey') || '').match(/^update-card-focus([\w-]+)FeedType_MAIN_FEED_RELEVANCE$/)?.[1];
     const urn = key ? identities.get(key) : undefined;

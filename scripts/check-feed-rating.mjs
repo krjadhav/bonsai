@@ -42,7 +42,7 @@ try {
   page.on('request', req => {
     if (!req.isNavigationRequest()) { void req.respond({status:204,body:""}); return; }
     const linked = req.url().includes('linkedin.com');
-    const body = linked
+    const body = req.url().includes('/notifications/') ? `<main><div data-testid="lazy-column"><div><div id="notice-text">Fixture comment notification</div><a href="/feed/?highlightedUpdateUrn=123" aria-labelledby="notice-text">Open</a></div></div></main>` : linked
       ? `<div data-testid="mainFeed"><div role="listitem">Suggested people</div><div role="listitem" componentkey="update-card-focusfixtureFeedType_MAIN_FEED_RELEVANCE"><div><a href="/in/reposter/"><p>Another Person</p></a> likes this</div><a href="https://www.linkedin.com/in/fixture/"><div aria-label="Fixture Author Premium Profile 1st"><p><span>Fixture Author</span></p><p>• 1st</p></div></a><time datetime="2026-12-01T12:00:00Z"></time><span data-testid="expandable-text-box">Fixture post</span><video poster="https://example.org/poster.png"></video><a href="https://example.org/article"><h3>Article title</h3></a><button id="native">Like</button></div></div><script type="application/json">{"duplicateDetection":{"dedupeId":"urn:li:ugcPost:123","semanticId":"fixture"}}</script>`
       : `<div><article role="article"><div data-testid="User-Name">Test @test</div><a href="/test/status/123"><time datetime="2026-12-02T00:00:00Z">Today</time></a><div data-testid="tweetText">X fixture</div><div role="group"></div></article></div>`;
     void req.respond({status:200,contentType:'text/html',body:`<!doctype html><html><body style="padding-bottom:100vh">${body}</body></html>`});
@@ -154,6 +154,22 @@ try {
   }
   const ids = await worker.evaluate(async () => /** @type {BonsaiCapture[]} */ ((await chrome.storage.local.get('bonsaiCaptures')).bonsaiCaptures).map(c=>c.postId));
   assert.deepEqual(ids.sort(), ['123','linkedin_ugcPost_123'].sort());
+  await page.goto('https://www.linkedin.com/notifications/');
+  const group = '[aria-label="Rate this notification"]';
+  await page.waitForSelector(group);
+  await page.click(group + ' .bonsai-thumb--yes');
+  await worker.waitForFunction(async () => {
+    const records = /** @type {BonsaiCapture[]} */ ((await chrome.storage.local.get('bonsaiCaptures')).bonsaiCaptures);
+    return records.some(c => c.postId?.startsWith('linkedin_notice_') && c.decision === 'yes' && c.content === 'Fixture comment notification');
+  });
+  await page.reload();
+  await page.waitForSelector(group + ' .bonsai-thumb--yes.is-active');
+  await page.click(group + ' .bonsai-thumb--no');
+  await page.click('.bonsai-footer__remove');
+  await worker.waitForFunction(async () => {
+    const rows = /** @type {BonsaiCapture[]} */ ((await chrome.storage.local.get('bonsaiCaptures')).bonsaiCaptures);
+    return rows.length === 2 && !rows.some(c => c.postId?.startsWith('linkedin_notice_'));
+  });
   assert.deepEqual(errors,[]);
   console.log('Feed rating: X + LinkedIn save, identity isolation, restoration and recycled-card checks passed.');
 } finally { await browser.close(); server.close(); }

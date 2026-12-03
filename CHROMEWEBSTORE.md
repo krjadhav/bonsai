@@ -8,7 +8,7 @@ Name: Bonsai: Feed Filter
 
 Short description: Rate posts, hide sponsored content and see experimental AI labels on X and LinkedIn. Mute words and phrases on both feeds.
 
-Detailed description: Mark posts More like this or Less like this and keep your ratings with your Bonsai account. Track combined rating progress across X and LinkedIn. On X, hide ads and muted words, reveal hidden posts, and optionally view experimental AI/Human confidence labels. On LinkedIn, rate feed posts and individual comments, hide sponsored cards and muted words or phrases, reveal them with Show, and view optional AI confidence labels. Ratings do not yet train a personalized filter.
+Detailed description: Mark posts More like this or Less like this and keep your ratings with your Bonsai account. Track combined rating progress across X and LinkedIn. On X, hide ads and muted words, reveal hidden posts, and optionally view experimental AI/Human confidence labels. On LinkedIn, rate feed posts, individual comments and notification rows, hide sponsored cards and muted words or phrases, reveal them with Show, and view optional AI confidence labels. Ratings do not yet train a personalized filter.
 
 Category: Productivity (proposed). Primary language: English.
 Single purpose: Help users rate and filter their social feeds.
@@ -36,6 +36,8 @@ Single purpose: Help users rate and filter their social feeds.
 
 The extension processes Google identity/profile information and authentication tokens for account access. Rated-post content, author/context fields when available, post URLs, decisions and timestamps are stored locally and sent to the Bonsai backend for account-scoped persistence. For rated LinkedIn posts and comments, Bonsai saves stable identity, URL, visible text, author profile, available timestamps, media types and preview URLs, and article-card context. Unrated X and LinkedIn post text and author fields are sent for rule evaluation; enabled AI detection sends text to the detector. Unrated impressions are not saved as capture records. Preferences and onboarding state are local. Images/videos are represented by available preview URLs rather than uploaded media bytes.
 
+Rating a LinkedIn notification saves its displayed summary, destination URL, rating and timestamps through the shared sync.
+
 No dedicated health, financial, location, or private-message collection is implemented. User-rated feed text may contain personal information. Google authentication and Google Cloud hosting are external service providers. Publisher data-use certifications and retention/deletion policy review remain pending.
 
 ## Privacy Policy
@@ -50,6 +52,7 @@ Visibility, regions, publisher name, contact email, support URL, and homepage: p
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 1.8.0 | 2026-12-03 | Independent LinkedIn notification ratings. | Draft |
 | 1.7.1 | 2026-12-03 | Keep comment ratings beneath the comment content. | Draft |
 | 1.7.0 | 2026-12-03 | Independent comment ratings and AI badges after LinkedIn connection details. | Draft |
 | 1.6.0 | 2026-12-03 | LinkedIn word and phrase muting, original-author badge placement and video preview capture. | Draft |

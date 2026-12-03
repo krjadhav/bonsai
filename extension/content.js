@@ -628,10 +628,12 @@
     const header = document.createElement("div");
     header.className = "bonsai-header";
     const isComment = payload.postId.startsWith("linkedin_comment_");
+    const isNotice = payload.postId.startsWith("linkedin_notice_");
+    const kind = isNotice ? "notification" : isComment ? "comment" : "post";
     header.dataset.state = "pending";
     header.innerHTML = `
-      <span class="bonsai-header__title">${isComment ? 'Rate this comment' : 'Rate to teach Bonsai'}</span>
-      <div class="bonsai-thumbs" role="group" aria-label="Rate this ${isComment ? 'comment' : 'post'}">
+      <span class="bonsai-header__title">${kind === "post" ? "Rate to teach Bonsai" : "Rate this " + kind}</span>
+      <div class="bonsai-thumbs" role="group" aria-label="Rate this ${kind}">
         <button type="button" class="bonsai-thumb bonsai-thumb--yes" aria-label="More like this" title="More like this">
           ${ICON_CHECK}${ICON_THUMB_UP}
         </button>
@@ -739,7 +741,11 @@
       parentStyle.display.includes("flex") &&
       parentStyle.flexDirection.startsWith("row");
 
-    if (linkedin && isComment) {
+    if (isNotice) {
+      header.classList.add("bonsai-comment-rating");
+      footer.classList.add("bonsai-comment-status");
+      article.append(header, footer);
+    } else if (linkedin && isComment) {
       // The comment root lays out avatar and content side by side. Follow
       // this comment's own body up to the content column inside that row.
       let column = Array.from(article.querySelectorAll('[data-testid="expandable-text-box"]'))
@@ -807,7 +813,7 @@
 
   /** @param {string} postId */
   function maybeAttachAiTag(postId) {
-    if (!aiEnabled || postId.startsWith("linkedin_comment_")) return;
+    if (!aiEnabled || /^linkedin_(comment|notice)_/.test(postId)) return;
     const t = tracked.get(postId);
     if (!t) return;
     // Skip tweets with no classifiable text (media-only, pure link cards).
@@ -1019,7 +1025,7 @@
   // --------------------------------------------------------------------------
   /** @param {string} postId */
   function queueForFilter(postId) {
-    if (postId.startsWith("linkedin_comment_")) return;
+    if (/^linkedin_(comment|notice)_/.test(postId)) return;
     filterQueue.add(postId);
     if (filterTimer !== null) return;
     filterTimer = setTimeout(flushFilterQueue, FILTER_DEBOUNCE_MS);
@@ -1596,7 +1602,7 @@
 
   function boot() {
     scan(document);
-    if (domObserver) domObserver.observe(document.body, { childList: true, subtree: true, ...(linkedin ? { attributes: true, attributeFilter: ["componentkey"] } : {}) });
+    if (domObserver) domObserver.observe(document.body, { childList: true, subtree: true, ...(linkedin ? { attributes: true, attributeFilter: ["componentkey", "data-bonsai-notice-ready", "aria-labelledby", "href"] } : {}) });
     mountProgress();
     refreshProgress();
     refreshAiEnabled();

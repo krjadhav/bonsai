@@ -160,3 +160,8 @@ Automated Chromium fixtures verified saved photo and video poster URLs, original
 - [ ] Check the loading and completed badge after the original author's connection degree and native icons. Also check an author with no connection degree displayed.
 - [ ] Expand comments, rate a comment and its parent differently, change the comment rating, reload, and remove the comment rating. Verify the parent's selection throughout.
 - [ ] Expand replies and verify independent controls for replies with comment identities.
+
+## v1.8.0 notifications
+
+- [ ] On All notifications, rate two rows differently. Refresh, change one rating, and remove the other. Confirm each row displays its own choice.
+- [ ] Switch to My posts or Mentions and scroll to load more notifications. Check that each linked notification has one set of controls and that its native link and overflow menu still work.
