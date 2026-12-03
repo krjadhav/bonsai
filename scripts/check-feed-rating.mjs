@@ -45,7 +45,7 @@ try {
     const body = linked
       ? `<div data-testid="mainFeed"><div role="listitem">Suggested people</div><div role="listitem" componentkey="update-card-focusfixtureFeedType_MAIN_FEED_RELEVANCE"><div><a href="/in/reposter/"><p>Another Person</p></a> likes this</div><a href="https://www.linkedin.com/in/fixture/"><div aria-label="Fixture Author Premium Profile 1st"><p><span>Fixture Author</span></p><p>• 1st</p></div></a><time datetime="2026-12-01T12:00:00Z"></time><span data-testid="expandable-text-box">Fixture post</span><video poster="https://example.org/poster.png"></video><a href="https://example.org/article"><h3>Article title</h3></a><button id="native">Like</button></div></div><script type="application/json">{"duplicateDetection":{"dedupeId":"urn:li:ugcPost:123","semanticId":"fixture"}}</script>`
       : `<div><article role="article"><div data-testid="User-Name">Test @test</div><a href="/test/status/123"><time datetime="2026-12-02T00:00:00Z">Today</time></a><div data-testid="tweetText">X fixture</div><div role="group"></div></article></div>`;
-    void req.respond({status:200,contentType:'text/html',body:`<!doctype html><html><body>${body}</body></html>`});
+    void req.respond({status:200,contentType:'text/html',body:`<!doctype html><html><body style="padding-bottom:100vh">${body}</body></html>`});
   });
   for (const host of ['https://x.com/home','https://www.linkedin.com/feed/']) {
     await page.bringToFront();
@@ -104,11 +104,18 @@ try {
       await page.evaluate(() => {
         const comment = document.createElement('div');
         comment.setAttribute('componentkey','CommentComponentReference_urn:li:comment:(activity:123,456)');
-        comment.innerHTML = '<a href="/in/commenter/"><p>Comment Author</p></a><span data-testid="expandable-text-box">Comment text</span>';
+        comment.style.cssText = 'display:flex;width:min(100%, 440px)';
+        comment.innerHTML = '<i style="flex:none;width:36px"></i><div style="flex:1;min-width:0;display:flex;flex-direction:column"><a href="/in/commenter/"><p>Comment Author</p></a><span data-testid="expandable-text-box">Comment text</span></div>';
         document.querySelector('[componentkey]')?.appendChild(comment);
       });
       const commentSelector = '[componentkey^="CommentComponentReference_"]';
       await page.waitForSelector(commentSelector + ' .bonsai-thumb--no');
+      assert.ok(await page.$eval(commentSelector, el => {
+        const body = el.querySelector('[data-testid="expandable-text-box"]').getBoundingClientRect();
+        const controls = el.querySelector('.bonsai-header').getBoundingClientRect();
+        return body.width >= el.clientWidth - 37 && controls.top >= body.bottom;
+      }), 'comment keeps its native width and rating controls sit below the text');
+      await page.$eval(commentSelector + ' .bonsai-thumb--no', el => el.scrollIntoView({block:'center'}));
       await page.click(commentSelector + ' .bonsai-thumb--no');
       await worker.waitForFunction(async () => {
         const records = /** @type {BonsaiCapture[]} */ ((await chrome.storage.local.get('bonsaiCaptures')).bonsaiCaptures);

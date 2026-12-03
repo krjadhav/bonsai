@@ -50,6 +50,7 @@ Visibility, regions, publisher name, contact email, support URL, and homepage: p
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 1.7.1 | 2026-12-03 | Keep comment ratings beneath the comment content. | Draft |
 | 1.7.0 | 2026-12-03 | Independent comment ratings and AI badges after LinkedIn connection details. | Draft |
 | 1.6.0 | 2026-12-03 | LinkedIn word and phrase muting, original-author badge placement and video preview capture. | Draft |
 | 1.5.0 | 2026-12-03 | LinkedIn ad filtering, Show controls and experimental AI labels. | Draft |

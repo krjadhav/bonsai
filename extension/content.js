@@ -739,7 +739,20 @@
       parentStyle.display.includes("flex") &&
       parentStyle.flexDirection.startsWith("row");
 
-    if (linkedin) {
+    if (linkedin && isComment) {
+      // The comment root lays out avatar and content side by side. Follow
+      // this comment's own body up to the content column inside that row.
+      let column = Array.from(article.querySelectorAll('[data-testid="expandable-text-box"]'))
+        .find(el => el.closest(postSelector) === article) || linkedin.authorElement(article);
+      while (column && column.parentElement !== article) column = column.parentElement;
+      if (!column || column.matches('a, p, span, button')) {
+        delete article.dataset[PROCESSED];
+        return;
+      }
+      header.classList.add("bonsai-comment-rating");
+      footer.classList.add("bonsai-comment-status");
+      column.append(header, footer);
+    } else if (linkedin) {
       article.prepend(header);
       article.appendChild(footer);
     } else if (parent && !parentIsRow) {

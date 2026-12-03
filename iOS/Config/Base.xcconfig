@@ -2,7 +2,7 @@
 //
 // MARKETING_VERSION must match package.json and extension/manifest.json.
 // `npm run version:sync` updates it and `npm run preflight` checks it.
-MARKETING_VERSION = 1.7.0
+MARKETING_VERSION = 1.7.1
 
 // Bump for every App Store Connect / TestFlight upload.
 CURRENT_PROJECT_VERSION = 1
