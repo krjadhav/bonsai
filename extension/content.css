@@ -595,3 +595,13 @@
   margin: 0;
   min-width: 0;
 }
+
+.bonsai-notification-rating {
+  flex-wrap: wrap;
+  margin: 0;
+  padding-block: 4px;
+}
+
+.bonsai-notification-rating .bonsai-thumbs {
+  margin-inline-start: auto;
+}

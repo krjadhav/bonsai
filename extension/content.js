@@ -742,7 +742,7 @@
       parentStyle.flexDirection.startsWith("row");
 
     if (isNotice) {
-      header.classList.add("bonsai-comment-rating");
+      header.classList.add("bonsai-notification-rating");
       footer.classList.add("bonsai-comment-status");
       article.append(header, footer);
     } else if (linkedin && isComment) {
