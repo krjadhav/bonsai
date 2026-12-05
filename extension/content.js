@@ -690,9 +690,23 @@
       ev.stopPropagation();
       if (linkedin) {
         const fresh = linkedin.extract(article);
-        if (!fresh.postId || fresh.postId !== payload.postId) {
+        if (!fresh.postId) {
           reconcileLinkedIn();
           return;
+        }
+        // LinkedIn's canonical urn lives in an inline <script> that can stream
+        // in after attach, so extract may upgrade a fallback `linkedin_key_…`
+        // to a canonical `linkedin_<type>_<urn>` by the time the user clicks.
+        // Re-key tracked state to the fresh id and persist — do not drop the
+        // click.
+        if (fresh.postId !== payload.postId) {
+          const entry = tracked.get(payload.postId);
+          tracked.delete(payload.postId);
+          detectCache.delete(payload.postId);
+          seenThisSession.delete(payload.postId);
+          payload.postId = fresh.postId;
+          if (entry) tracked.set(payload.postId, entry);
+          seenThisSession.add(payload.postId);
         }
       }
       if (article.dataset.bonsaiState === decision) return;
