@@ -15,7 +15,7 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Bonsai")
                             .font(.largeTitle.bold())
-                        Text("Teach your X feed what you want to see.")
+                        Text("Teach your feed what you want to see.")
                             .foregroundStyle(.secondary)
                     }
                 }

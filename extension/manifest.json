@@ -3,7 +3,7 @@
   "name": "Bonsai: Feed Filter",
   "short_name": "Bonsai",
   "version": "1.9.0",
-  "description": "Teach your X feed what you want to see. Yes/No your way to a calmer timeline.",
+  "description": "Teach your feed what you want to see. Yes/No your way to a calmer timeline.",
   "action": {
     "default_title": "Bonsai",
     "default_popup": "popup.html",
