@@ -136,6 +136,16 @@
     }
   }
 
+  // MV3 service worker can get evicted mid-await. The sendMessage caller then
+  // sees "A listener indicated an asynchronous response by returning true,
+  // but the message channel closed before a response was received" — not
+  // actionable, caller should just retry on the next tick with a fresh SW.
+  /** @param {unknown} e */
+  function isChannelClosedError(e) {
+    const msg = /** @type {Error | undefined} */ (/** @type {any} */ (e))?.message || String(e);
+    return /message channel closed/i.test(msg);
+  }
+
   // --------------------------------------------------------------------------
   // Extract tweet payload from an <article> node
   // --------------------------------------------------------------------------
@@ -982,8 +992,20 @@
     try {
       res = await chrome.runtime.sendMessage({ type: "bonsai:detect", items });
     } catch (e) {
-      if (!isExtAlive()) teardownOnInvalidation();
-      else console.warn("bonsai detect message failed", e);
+      if (!isExtAlive()) {
+        teardownOnInvalidation();
+        return;
+      }
+      if (isChannelClosedError(e)) {
+        // SW was evicted mid-flight. Re-queue and retry on the next tick
+        // against a fresh worker instead of dropping the whole batch.
+        for (const id of ids) detectQueue.add(id);
+        if (detectTimer === null) {
+          detectTimer = setTimeout(flushDetectQueue, DETECT_DEBOUNCE_MS);
+        }
+        return;
+      }
+      console.warn("bonsai detect message failed", e);
       return;
     }
     if (!aiEnabled || generation !== detectGeneration) return;
@@ -1082,8 +1104,16 @@
     try {
       res = await chrome.runtime.sendMessage({ type: "bonsai:filter", posts });
     } catch (e) {
-      if (!isExtAlive()) teardownOnInvalidation();
-      else console.warn("bonsai filter message failed", e);
+      if (!isExtAlive()) {
+        teardownOnInvalidation();
+        return;
+      }
+      if (isChannelClosedError(e)) {
+        // SW evicted mid-flight — next scroll / mutation will re-run filter
+        // against a fresh worker. Silent swallow, not actionable noise.
+        return;
+      }
+      console.warn("bonsai filter message failed", e);
       return;
     }
     if (generation !== filterGeneration || !res || res.skipped || !Array.isArray(res.decisions)) return;

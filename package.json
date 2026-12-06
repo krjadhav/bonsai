@@ -1,6 +1,6 @@
 {
   "name": "bonsai-feed-filter",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "private": true,
   "description": "Bonsai — self-improving feed filter chrome extension",
   "scripts": {
