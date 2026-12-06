@@ -1289,6 +1289,11 @@
       <div class="bonsai-progress__done" id="bonsai-progress-done" hidden>
         Diamond tier reached on both sides. Bonsai is fully trained.
       </div>
+      <div class="bonsai-progress__status" id="bonsai-progress-status" data-state="unknown" role="status">
+        <span class="bonsai-progress__status-dot" aria-hidden="true"></span>
+        <span class="bonsai-progress__status-text" id="bonsai-progress-status-text">Checking sync…</span>
+        <button type="button" class="bonsai-progress__status-action" id="bonsai-progress-status-action" hidden></button>
+      </div>
     `;
     const version = document.createElement("span");
     version.className = "bonsai-version";
@@ -1304,6 +1309,80 @@
         toggleTiersPopover();
       });
     }
+
+    const statusAction = document.getElementById("bonsai-progress-status-action");
+    if (statusAction) {
+      statusAction.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        startInteractiveReauth();
+      });
+    }
+  }
+
+  // Have we already auto-kicked an interactive reauth for the current stale
+  // session? Reset once the user flips back to a healthy state. Prevents
+  // re-opening the consent tab every time storage.onChanged re-fires.
+  let autoReauthFiredForStaleSession = false;
+
+  async function startInteractiveReauth() {
+    if (!isExtAlive()) return;
+    try {
+      await chrome.runtime.sendMessage({ type: "bonsai:startInteractiveReauth" });
+    } catch (e) {
+      console.warn("bonsai startInteractiveReauth failed", e);
+    }
+  }
+
+  /**
+   * Repaint the status row inside the Teaching Bonsai card.
+   * States:
+   *   - operational: user signed in, token not stale -> green
+   *   - expired: user signed in but token stale -> red + auto reauth (once)
+   *   - signed-out: no user -> amber, click to sign in
+   */
+  async function refreshStatus() {
+    if (!progressEl || !isExtAlive()) return;
+    const row = document.getElementById("bonsai-progress-status");
+    const text = document.getElementById("bonsai-progress-status-text");
+    const action = /** @type {HTMLButtonElement | null} */ (
+      document.getElementById("bonsai-progress-status-action")
+    );
+    if (!row || !text || !action) return;
+    let user;
+    try {
+      const store = await chrome.storage.local.get("bonsaiUser");
+      user = /** @type {BonsaiUser | undefined} */ (store.bonsaiUser);
+    } catch {
+      if (!isExtAlive()) teardownOnInvalidation();
+      return;
+    }
+
+    if (user && !user.stale) {
+      row.setAttribute("data-state", "operational");
+      text.textContent = "All systems operational";
+      action.hidden = true;
+      action.textContent = "";
+      autoReauthFiredForStaleSession = false;
+      return;
+    }
+
+    if (user && user.stale) {
+      row.setAttribute("data-state", "expired");
+      text.textContent = "Session expired — signing you back in…";
+      action.hidden = false;
+      action.textContent = "Retry";
+      if (!autoReauthFiredForStaleSession) {
+        autoReauthFiredForStaleSession = true;
+        startInteractiveReauth();
+      }
+      return;
+    }
+
+    row.setAttribute("data-state", "signed-out");
+    text.textContent = "Sign in to sync ratings";
+    action.hidden = false;
+    action.textContent = "Sign in";
+    autoReauthFiredForStaleSession = false;
   }
 
   /** @type {HTMLElement | null} */
@@ -1619,6 +1698,7 @@
     if (domObserver) domObserver.observe(document.body, { childList: true, subtree: true, ...(linkedin ? { attributes: true, attributeFilter: ["componentkey", "data-bonsai-notice-ready", "aria-labelledby", "href"] } : {}) });
     mountProgress();
     refreshProgress();
+    refreshStatus();
     refreshAiEnabled();
     if (!isExtAlive()) return;
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -1641,6 +1721,9 @@
       // page reload; a fresh sign-in means the endpoint will now answer.
       if (changes[FILTERS_KEY] || changes["bonsaiUser"]) {
         requeueAll();
+      }
+      if (changes["bonsaiUser"]) {
+        refreshStatus();
       }
       // Experimental AI-detector toggle or detector URL changed in the
       // popup / background — flip tag rendering without a reload.

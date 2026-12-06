@@ -334,6 +334,63 @@
   color: #4ea76d;
   text-align: center;
 }
+.bonsai-progress__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 11px;
+  color: #c5d3cb;
+}
+.bonsai-progress__status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #6b7280;
+  box-shadow: 0 0 0 0 rgba(0, 0, 0, 0);
+  flex: 0 0 auto;
+}
+.bonsai-progress__status-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.bonsai-progress__status-action {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #e9f3eb;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.bonsai-progress__status-action:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.bonsai-progress__status[data-state="operational"] .bonsai-progress__status-dot {
+  background: #4ea76d;
+  box-shadow: 0 0 8px rgba(78, 167, 109, 0.5);
+}
+.bonsai-progress__status[data-state="operational"] .bonsai-progress__status-text {
+  color: #4ea76d;
+}
+.bonsai-progress__status[data-state="expired"] .bonsai-progress__status-dot {
+  background: #e8745a;
+  box-shadow: 0 0 8px rgba(232, 116, 90, 0.5);
+}
+.bonsai-progress__status[data-state="expired"] .bonsai-progress__status-text {
+  color: #e8745a;
+}
+.bonsai-progress__status[data-state="signed-out"] .bonsai-progress__status-dot {
+  background: #f1b740;
+}
+.bonsai-progress__status[data-state="signed-out"] .bonsai-progress__status-text {
+  color: #f1b740;
+}
 .bonsai-progress__header {
   display: flex;
   align-items: center;

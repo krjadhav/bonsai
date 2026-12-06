@@ -194,6 +194,13 @@ function buildAuthUrl(promptMode) {
 // dropped instead of stacking tabs.
 let silentReauthInFlight = false;
 
+// Cooldown for the auto-triggered interactive reauth kicked off from the
+// Teaching Bonsai status overlay. Every open x.com/linkedin tab's content
+// script can detect the stale user at once; without this guard we'd stack
+// one Google consent tab per open feed.
+let lastInteractiveReauthAt = 0;
+const INTERACTIVE_REAUTH_COOLDOWN_MS = 30_000;
+
 // Open the Google auth URL with prompt=none in a background tab. If Google's
 // SSO cookie is alive the 302 to chromiumapp.org carries a fresh access_token
 // and webRequest.onBeforeRequest closes the tab before any page paints. If
@@ -391,6 +398,31 @@ chrome.webNavigation?.onBeforeNavigate.addListener(
   },
   { url: [{ urlPrefix: OAUTH_REDIRECT_URI }] },
 );
+
+// Soft sign-out followed by an interactive consent prompt. Called from the
+// Teaching Bonsai status overlay when it notices the stored token has gone
+// stale. Debounced so multiple feed tabs noticing at once still only open
+// one consent tab.
+async function startInteractiveReauth() {
+  const now = Date.now();
+  if (now - lastInteractiveReauthAt < INTERACTIVE_REAUTH_COOLDOWN_MS) {
+    return { ok: true, skipped: "cooldown" };
+  }
+  lastInteractiveReauthAt = now;
+  try {
+    await signOut();
+  } catch (e) {
+    console.warn("startInteractiveReauth signOut failed", e);
+  }
+  try {
+    const url = buildAuthUrl("consent");
+    await chrome.tabs.create({ url, active: true });
+  } catch (e) {
+    console.warn("startInteractiveReauth tab open failed", e);
+    return { ok: false, error: String(e) };
+  }
+  return { ok: true };
+}
 
 async function signOut() {
   const { [USER_KEY]: userRaw } = await chrome.storage.local.get(USER_KEY);
@@ -905,6 +937,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case "bonsai:silentReauth":
           await silentReauth();
           sendResponse({ ok: true });
+          break;
+        case "bonsai:startInteractiveReauth":
+          sendResponse(await startInteractiveReauth());
           break;
         case "bonsai:filter":
           sendResponse(await filterPosts(msg.posts));
