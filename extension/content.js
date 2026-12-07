@@ -1013,7 +1013,12 @@
       for (const r of res.results) {
         detectCache.set(r.postId, r);
         const t = tracked.get(r.postId);
-        if (t && t.article.isConnected && (!linkedin || linkedin.extract(t.article).postId === r.postId)) paintAiTag(t, r);
+        // Do not gate on `linkedin.extract(...).postId === r.postId`: the
+        // canonical urn can stream in after attach and flip extract's return
+        // from `linkedin_key_<sem>` to `linkedin_<type>_<urn>`, which would
+        // silently drop every LinkedIn detection. MutationObserver +
+        // reconcileLinkedIn evict `tracked` entries when a node is recycled.
+        if (t && t.article.isConnected) paintAiTag(t, r);
       }
     }
     for (const id of ids) {
@@ -1129,7 +1134,7 @@
    */
   function applyDecision(postId, hide, reason) {
     const t = tracked.get(postId);
-    if (!t || !t.article.isConnected || (linkedin && linkedin.extract(t.article).postId !== postId)) return;
+    if (!t || !t.article.isConnected) return;
     if (hide) collapseArticle(t, reason);
     else revealArticle(t);
   }
