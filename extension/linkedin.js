@@ -4,9 +4,13 @@
 // never execute the page's scripts or guess identity from author/text.
 (() => {
   const commentSelector = '[componentkey^="CommentComponentReference_urn:li:comment:"]';
-  const postSelector = '[data-testid="mainFeed"] [role="listitem"][componentkey^="update-card-focus"]';
+  // Standalone post detail routes drop the mainFeed wrapper and emit
+  // `FeedType_FEED_DETAIL`, and comments render as siblings of the post
+  // listitem instead of descendants. Select the post, comment, and
+  // notification nodes independently so both surfaces attach.
+  const postSelector = '[role="listitem"][componentkey^="update-card-focus"]';
   const notificationSelector = 'main [data-testid="lazy-column"] > div:has(a[aria-labelledby])';
-  const selector = [postSelector, postSelector + ' ' + commentSelector, notificationSelector].join(', ');
+  const selector = [postSelector, commentSelector, notificationSelector].join(', ');
   /** @type {WeakMap<Element, {signature:string, id:string | null}>} */
   const notificationIds = new WeakMap();
 
@@ -91,7 +95,7 @@
   function extract(article) {
     if (article.matches(notificationSelector)) return notificationCapture(article);
     refreshIdentities();
-    const key = (article.getAttribute('componentkey') || '').match(/^update-card-focus([\w-]+)FeedType_MAIN_FEED_RELEVANCE$/)?.[1];
+    const key = (article.getAttribute('componentkey') || '').match(/^update-card-focus([\w-]+?)FeedType_[A-Z_]+$/)?.[1];
     const urn = key ? identities.get(key) : undefined;
     const comment = article.getAttribute('componentkey')?.match(/^CommentComponentReference_(urn:li:comment:\((activity|ugcPost|share):(\d+),(\d+)\))$/);
     const text = bodyElement(article);
