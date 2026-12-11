@@ -876,8 +876,17 @@
       article.appendChild(footer);
     } else if (parent && !parentIsRow) {
       parent.insertBefore(header, article);
-      if (article.nextSibling) parent.insertBefore(footer, article.nextSibling);
-      else parent.appendChild(footer);
+      // XDS standalone-post pages wrap the reply composer inside the same
+      // <article> as the post, so article.nextSibling places the footer
+      // below the composer. Inject it just before the composer instead.
+      const composer = article.querySelector('form, [data-composer]');
+      if (composer && composer.parentNode) {
+        composer.parentNode.insertBefore(footer, composer);
+      } else if (article.nextSibling) {
+        parent.insertBefore(footer, article.nextSibling);
+      } else {
+        parent.appendChild(footer);
+      }
     } else {
       const col = article.querySelector('[role="group"]')?.parentElement;
       if (col) {
