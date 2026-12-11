@@ -189,17 +189,42 @@
     return fallback ? [fallback] : [];
   }
 
-  // Walk up from the reply composer to the top-level slot inside the post
-  // card (direct child of article, or direct child of article's single
-  // content column). Lets us inject the footer immediately above the
-  // composer section rather than nested inside the <form>.
-  /** @param {HTMLElement} article @returns {HTMLElement | null} */
+  // Pick a top-level slot inside the post card to anchor the footer. Prefer
+  // placing it right AFTER the "Sort replies" row ("Relevant / View quotes")
+  // so the footer sits between that row and the reply composer. Fall back to
+  // placing it BEFORE the composer itself when the sort row is absent.
+  /**
+   * @param {HTMLElement} article
+   * @returns {{ slot: HTMLElement, position: "before" | "after" } | null}
+   */
   function findComposerSlot(article) {
+    const sortBtn = /** @type {HTMLElement | null} */ (
+      article.querySelector('button[aria-label^="Sort replies"]')
+    );
+    if (sortBtn) {
+      const slot = climbToTopLevelSlot(sortBtn, article);
+      if (slot) return { slot, position: "after" };
+    }
     const composer = /** @type {HTMLElement | null} */ (
       article.querySelector('form, [data-composer]')
     );
-    if (!composer) return null;
-    let slot = composer;
+    if (composer) {
+      const slot = climbToTopLevelSlot(composer, article);
+      if (slot) return { slot, position: "before" };
+    }
+    return null;
+  }
+
+  // Climb up from `start` to the first ancestor that sits as a direct child
+  // of `article` or of article's single content column (e.g. the
+  // `@container/post` wrapper). Capped at 10 hops to keep this bounded.
+  /**
+   * @param {HTMLElement} start
+   * @param {HTMLElement} article
+   * @returns {HTMLElement | null}
+   */
+  function climbToTopLevelSlot(start, article) {
+    let slot = start;
     for (let i = 0; i < 10; i++) {
       const p = slot.parentElement;
       if (!p) return null;
@@ -904,8 +929,13 @@
       // above it — that lines up between "Relevant / View quotes" and
       // the "Post your reply" box.
       const composerSlot = findComposerSlot(article);
-      if (composerSlot && composerSlot.parentNode) {
-        composerSlot.parentNode.insertBefore(footer, composerSlot);
+      if (composerSlot && composerSlot.slot.parentNode) {
+        const { slot, position } = composerSlot;
+        if (position === "after") {
+          slot.parentNode.insertBefore(footer, slot.nextSibling);
+        } else {
+          slot.parentNode.insertBefore(footer, slot);
+        }
       } else if (article.nextSibling) {
         parent.insertBefore(footer, article.nextSibling);
       } else {
