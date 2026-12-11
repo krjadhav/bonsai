@@ -11,7 +11,13 @@
   window.__bonsaiInjected = true;
 
   const linkedin = window.bonsaiLinkedIn;
-  const postSelector = linkedin?.selector || 'article[role="article"]';
+  // X ships two tweet shells:
+  //   * Legacy: <article role="article" data-testid=...>
+  //   * XDS redesign: <div role="article" aria-labelledby="_r_l_-..."> wrapping
+  //     an inner <article role="none">. The inner article is role="none" so
+  //     both shapes resolve to a single outer match per tweet.
+  const postSelector =
+    linkedin?.selector || 'article[role="article"], div[role="article"]';
   const PROCESSED = "bonsaiProcessed";
   const STORAGE_KEY = "bonsaiCaptures";
   const ONBOARDED_KEY = "bonsaiOnboarded";
@@ -147,6 +153,35 @@
   }
 
   // --------------------------------------------------------------------------
+  // XDS fallback lookups. Legacy X marks structural elements with
+  // `data-testid="tweetText" | "User-Name" | "socialContext"`; the XDS
+  // redesign uses `aria-labelledby`-style ids ending in `-text`, `-author`,
+  // `-social`, `-time`, `-counts`, `-promoted`. We try both so the same
+  // extractor path works on legacy and redesigned shells.
+  /** @param {ParentNode} scope @returns {HTMLElement | null} */
+  function qTweetText(scope) {
+    return /** @type {HTMLElement | null} */ (
+      scope.querySelector('[data-testid="tweetText"], [id$="-text"]')
+    );
+  }
+  /** @param {ParentNode} scope @returns {HTMLElement | null} */
+  function qUserName(scope) {
+    return /** @type {HTMLElement | null} */ (
+      scope.querySelector('[data-testid="User-Name"], [id$="-author"]')
+    );
+  }
+  /** @param {ParentNode} scope @returns {NodeListOf<Element>} */
+  function qAllUserNames(scope) {
+    const legacy = scope.querySelectorAll('[data-testid="User-Name"]');
+    return legacy.length ? legacy : scope.querySelectorAll('[id$="-author"]');
+  }
+  /** @param {ParentNode} scope @returns {HTMLElement | null} */
+  function qSocialContext(scope) {
+    return /** @type {HTMLElement | null} */ (
+      scope.querySelector('[data-testid="socialContext"], [id$="-social"]')
+    );
+  }
+
   // Extract tweet payload from an <article> node
   // --------------------------------------------------------------------------
   /**
@@ -167,9 +202,7 @@
     const articleIdMatch = articleUrl ? articleUrl.match(/\/i\/article\/(\d+)/) : null;
     const postId = match ? match[1] : articleIdMatch ? `article_${articleIdMatch[1]}` : null;
 
-    const textEl = /** @type {HTMLElement | null} */ (
-      outerScope.querySelector('[data-testid="tweetText"]')
-    );
+    const textEl = qTweetText(outerScope);
     let content = textEl ? textEl.innerText.trim() : "";
     // Article cards don't carry their body in tweetText — fold the headline
     // and viewer URL into content so the capture carries a pointer to the
@@ -199,7 +232,7 @@
       content = new URL(href, "https://x.com").toString();
     }
 
-    const userEl = outerScope.querySelector('[data-testid="User-Name"]');
+    const userEl = qUserName(outerScope);
     /** @type {string | null} */
     let authorName = null;
     /** @type {string | null} */
@@ -263,9 +296,7 @@
     let promoted = false;
     let madeWithAi = false;
 
-    const ctx = /** @type {HTMLElement | null} */ (
-      article.querySelector('[data-testid="socialContext"]')
-    );
+    const ctx = qSocialContext(article);
     if (ctx && /^(ad|promoted)\b/i.test((ctx.innerText || "").trim())) {
       promoted = true;
     }
@@ -279,9 +310,9 @@
     // Walk the article once to catch exact-text labels. Skip spans inside
     // tweetText, the quote wrapper, and the user-name block so we only flag
     // X's own chrome labels rather than text the author typed.
-    const tweetText = article.querySelector('[data-testid="tweetText"]');
+    const tweetText = qTweetText(article);
     const quoteWrapper = findQuoteWrapper(article);
-    const userName = article.querySelector('[data-testid="User-Name"]');
+    const userName = qUserName(article);
     const spans = article.getElementsByTagName("span");
     for (let i = 0; i < spans.length; i++) {
       const el = spans[i];
@@ -331,7 +362,7 @@
    * @returns {HTMLElement | null}
    */
   function findQuoteWrapper(article) {
-    const userNames = article.querySelectorAll('[data-testid="User-Name"]');
+    const userNames = qAllUserNames(article);
     if (userNames.length < 2) return null;
     const second = /** @type {HTMLElement} */ (userNames[1]);
     const wrapper = second.closest('div[role="link"]');
@@ -433,7 +464,10 @@
     return { title, preview };
   }
 
-  // Pull a display name + handle out of a [data-testid="User-Name"] subtree.
+  // Pull a display name + handle out of a user-name subtree.
+  // Legacy X wraps both name and handle in `<span>`. The XDS redesign puts
+  // the display name inside `<div dir="auto">` and only the handle in a
+  // `<span>`. Walk leaf-ish span/div nodes so both shapes resolve.
   /**
    * @param {Element} userEl
    * @returns {{ name: string | null, handle: string | null }}
@@ -441,10 +475,14 @@
   function readUserBlock(userEl) {
     let name = null;
     let handle = null;
-    for (const s of userEl.querySelectorAll("span")) {
-      const t = /** @type {HTMLElement} */ (s).innerText.trim();
-      if (!name && t && !t.startsWith("@") && !t.includes("·")) name = t;
+    const candidates = userEl.querySelectorAll('span, div[dir]');
+    for (const el of candidates) {
+      if (el.querySelector('span, div[dir]')) continue;
+      const t = /** @type {HTMLElement} */ (el).innerText.trim();
+      if (!t) continue;
+      if (!name && !t.startsWith("@") && !t.includes("·")) name = t;
       if (!handle && t.startsWith("@")) handle = t;
+      if (name && handle) break;
     }
     return { name, handle };
   }
@@ -461,9 +499,7 @@
    * @returns {{ repostedBy: string | null, quoted: BonsaiQuotedPost | null }}
    */
   function extractRepostContext(article) {
-    const socialCtx = /** @type {HTMLElement | null} */ (
-      article.querySelector('[data-testid="socialContext"]')
-    );
+    const socialCtx = qSocialContext(article);
     let repostedBy = null;
     if (socialCtx) {
       const txt = socialCtx.innerText.trim();
@@ -475,16 +511,14 @@
     let quoted = null;
     const quoteWrapper = findQuoteWrapper(article);
     if (quoteWrapper) {
-      const userBlock = quoteWrapper.querySelector('[data-testid="User-Name"]');
+      const userBlock = qUserName(quoteWrapper);
       const { name, handle } = userBlock
         ? readUserBlock(userBlock)
         : { name: null, handle: null };
       // Scope text extraction to the quote wrapper so the outer tweet's
       // text can't leak in, and so image-only / article-style quoted posts
       // still yield something useful via the heading / card URL fallback.
-      const qTextEl = /** @type {HTMLElement | null} */ (
-        quoteWrapper.querySelector('[data-testid="tweetText"]')
-      );
+      const qTextEl = qTweetText(quoteWrapper);
       let content = qTextEl ? qTextEl.innerText.trim() : "";
       const qArticleUrl = detectArticleUrl(quoteWrapper);
       // X-Article quote cards expose title + preview as plain divs. Fold them
@@ -874,9 +908,7 @@
    */
   function findUserNameBlock(article) {
     if (linkedin) return linkedin.authorElement(article);
-    return /** @type {HTMLElement | null} */ (
-      article.querySelector('[data-testid="User-Name"]')
-    );
+    return qUserName(article);
   }
 
   function createAiTag() {

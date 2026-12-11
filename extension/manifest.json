@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Bonsai: Feed Filter",
   "short_name": "Bonsai",
-  "version": "1.9.3",
+  "version": "1.9.4",
   "description": "Teach your feed what you want to see. Yes/No your way to a calmer timeline.",
   "action": {
     "default_title": "Bonsai",
