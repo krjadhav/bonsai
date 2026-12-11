@@ -11,13 +11,18 @@
   window.__bonsaiInjected = true;
 
   const linkedin = window.bonsaiLinkedIn;
-  // X ships two tweet shells:
+  // X ships three tweet shells:
   //   * Legacy: <article role="article" data-testid=...>
-  //   * XDS redesign: <div role="article" aria-labelledby="_r_l_-..."> wrapping
-  //     an inner <article role="none">. The inner article is role="none" so
-  //     both shapes resolve to a single outer match per tweet.
+  //   * XDS timeline: <div role="article" aria-labelledby="_r_l_-..."> wrapping
+  //     an inner <article role="none">. The outer div is the canonical card.
+  //   * XDS standalone post: <div data-navigation-stop> wrapping a bare
+  //     <article> (no role). Only the article is selectable.
+  // The nested inner <article role="none"> in the timeline shape also matches
+  // `article:has([data-engagement-action])`; attachControls skips it via a
+  // closer-ancestor role="article" check.
   const postSelector =
-    linkedin?.selector || 'article[role="article"], div[role="article"]';
+    linkedin?.selector ||
+    'article[role="article"], div[role="article"], article:has([data-engagement-action])';
   const PROCESSED = "bonsaiProcessed";
   const STORAGE_KEY = "bonsaiCaptures";
   const ONBOARDED_KEY = "bonsaiOnboarded";
@@ -161,19 +166,60 @@
   /** @param {ParentNode} scope @returns {HTMLElement | null} */
   function qTweetText(scope) {
     return /** @type {HTMLElement | null} */ (
-      scope.querySelector('[data-testid="tweetText"], [id$="-text"]')
+      scope.querySelector(
+        '[data-testid="tweetText"], [id$="-text"], div[dir="auto"][lang]',
+      )
     );
   }
   /** @param {ParentNode} scope @returns {HTMLElement | null} */
   function qUserName(scope) {
-    return /** @type {HTMLElement | null} */ (
+    const el = /** @type {HTMLElement | null} */ (
       scope.querySelector('[data-testid="User-Name"], [id$="-author"]')
     );
+    if (el) return el;
+    return findAuthorBlockByHandle(scope);
   }
-  /** @param {ParentNode} scope @returns {NodeListOf<Element>} */
+  /** @param {ParentNode} scope @returns {NodeListOf<Element> | HTMLElement[]} */
   function qAllUserNames(scope) {
     const legacy = scope.querySelectorAll('[data-testid="User-Name"]');
-    return legacy.length ? legacy : scope.querySelectorAll('[id$="-author"]');
+    if (legacy.length) return legacy;
+    const xds = scope.querySelectorAll('[id$="-author"]');
+    if (xds.length) return xds;
+    const fallback = findAuthorBlockByHandle(scope);
+    return fallback ? [fallback] : [];
+  }
+
+  // Standalone-post XDS shape has no testid and no `-author` id suffix. The
+  // author block holds two anchors to the same profile href — the display
+  // name link and the `@handle` link. Find the handle span, then climb to
+  // the smallest ancestor that contains two anchors to the same profile.
+  /** @param {ParentNode} scope @returns {HTMLElement | null} */
+  function findAuthorBlockByHandle(scope) {
+    const spans = scope.querySelectorAll('span');
+    for (const s of spans) {
+      const txt = (s.textContent || '').trim();
+      if (!/^@[\w]+$/.test(txt)) continue;
+      const anchor = s.closest('a[href^="/"]');
+      if (!anchor) continue;
+      const href = anchor.getAttribute('href') || '';
+      if (
+        !href ||
+        /\/(status|i|search|hashtag|home|notifications|messages|explore|compose|settings)\b/.test(
+          href,
+        )
+      ) {
+        continue;
+      }
+      let node = /** @type {HTMLElement | null} */ (anchor.parentElement);
+      // Profile hrefs are `/<handle>` — only word chars + slash, safe to
+      // interpolate as-is inside a double-quoted attribute selector.
+      for (let i = 0; i < 5 && node; i++) {
+        const anchors = node.querySelectorAll(`a[href="${href}"]`);
+        if (anchors.length >= 2) return node;
+        node = /** @type {HTMLElement | null} */ (node.parentElement);
+      }
+    }
+    return null;
   }
   /** @param {ParentNode} scope @returns {HTMLElement | null} */
   function qSocialContext(scope) {
@@ -659,6 +705,15 @@
     // it would double-capture under the same post_id and overwrite the
     // outer's good values with nulls. Skip it.
     if (article.getAttribute("data-testid") === "twitterArticleReadView") return;
+    // XDS timeline wraps posts in <div role="article"> with an inner
+    // <article role="none"> that also contains engagement buttons. Both
+    // match our selector. Prefer the outer card and skip inner articles.
+    if (
+      article.getAttribute("role") !== "article" &&
+      article.parentElement?.closest('[role="article"]')
+    ) {
+      return;
+    }
     article.dataset[PROCESSED] = "1";
 
     const payload = linkedin ? linkedin.extract(article) : extractTweet(article);
