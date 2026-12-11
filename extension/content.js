@@ -189,6 +189,27 @@
     return fallback ? [fallback] : [];
   }
 
+  // Walk up from the reply composer to the top-level slot inside the post
+  // card (direct child of article, or direct child of article's single
+  // content column). Lets us inject the footer immediately above the
+  // composer section rather than nested inside the <form>.
+  /** @param {HTMLElement} article @returns {HTMLElement | null} */
+  function findComposerSlot(article) {
+    const composer = /** @type {HTMLElement | null} */ (
+      article.querySelector('form, [data-composer]')
+    );
+    if (!composer) return null;
+    let slot = composer;
+    for (let i = 0; i < 10; i++) {
+      const p = slot.parentElement;
+      if (!p) return null;
+      if (p === article) return slot;
+      if (p.parentElement === article) return slot;
+      slot = p;
+    }
+    return null;
+  }
+
   // Standalone-post XDS shape has no testid and no `-author` id suffix. The
   // author block holds two anchors to the same profile href — the display
   // name link and the `@handle` link. Find the handle span, then climb to
@@ -878,10 +899,13 @@
       parent.insertBefore(header, article);
       // XDS standalone-post pages wrap the reply composer inside the same
       // <article> as the post, so article.nextSibling places the footer
-      // below the composer. Inject it just before the composer instead.
-      const composer = article.querySelector('form, [data-composer]');
-      if (composer && composer.parentNode) {
-        composer.parentNode.insertBefore(footer, composer);
+      // below the composer. Find the top-level slot inside the article
+      // that contains the composer and inject the footer immediately
+      // above it — that lines up between "Relevant / View quotes" and
+      // the "Post your reply" box.
+      const composerSlot = findComposerSlot(article);
+      if (composerSlot && composerSlot.parentNode) {
+        composerSlot.parentNode.insertBefore(footer, composerSlot);
       } else if (article.nextSibling) {
         parent.insertBefore(footer, article.nextSibling);
       } else {
